@@ -1,0 +1,1142 @@
+// Shared - Phase 2 - Dashboard.jsx
+// One dashboard design for everyone. The KPI card set (keys + layout) is
+// identical for every role — only the underlying data changes:
+//   • Builders / Admins  → org-wide analytics
+//   • Employees          → their own requests
+import React, { useEffect, useId, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import AppShell from '../components/AppShell'
+import { api } from '../utils/api'
+import { useUser, ROLE_LABELS } from '../utils/auth'
+import { canViewReports } from '../utils/permissions'
+import { useWorkflows } from '../lib/workflowsStore'
+import { useTasks } from '../lib/tasksStore'
+
+// ---------- helpers -------------------------------------------------------
+
+const fmt = (n) => (n == null ? '0' : Number(n).toLocaleString())
+
+function timeAgo(iso) {
+  if (!iso) return ''
+  const diff = Date.now() - new Date(iso).getTime()
+  const m = Math.floor(diff / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m}m ago`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h}h ago`
+  return `${Math.floor(h / 24)}d ago`
+}
+
+// Bucket a list of items into `days` daily counts by an ISO date accessor.
+function bucketByDay(items, days, isoOf, weight = () => 1) {
+  const buckets = new Array(days).fill(0)
+  const now = new Date()
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const dayMs = 86400000
+  for (const it of items) {
+    const iso = isoOf(it)
+    if (!iso) continue
+    const t = new Date(iso).getTime()
+    const idx = days - 1 - Math.floor((startOfToday - new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate()).getTime()) / dayMs)
+    if (idx >= 0 && idx < days) buckets[idx] += weight(it)
+  }
+  return buckets
+}
+
+// Percent change of the most recent half of a daily series vs the prior half.
+function deltaOf(series) {
+  if (!series || series.length < 2) return null
+  const half = Math.floor(series.length / 2)
+  const prev = series.slice(0, half).reduce((a, b) => a + b, 0)
+  const curr = series.slice(half).reduce((a, b) => a + b, 0)
+  if (prev === 0) return curr > 0 ? 100 : null
+  return Number((((curr - prev) / prev) * 100).toFixed(1))
+}
+
+// ---------- sparkline -----------------------------------------------------
+
+function Sparkline({ data = [], color = '#6366f1', width = 104, height = 36 }) {
+  const id = useId()
+  const series = data.length ? data : [0, 0]
+  const max = Math.max(...series, 1)
+  const min = Math.min(...series, 0)
+  const range = max - min || 1
+  const stepX = width / Math.max(series.length - 1, 1)
+  const pts = series.map((v, i) => [i * stepX, height - 4 - ((v - min) / range) * (height - 8)])
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')
+  const area = `${line} L ${width} ${height} L 0 ${height} Z`
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+// ---------- KPI card (shared keys) ----------------------------------------
+
+function DeltaBadge({ delta }) {
+  if (delta == null) return <span className="text-[11px] text-gray-400">vs last 7 days</span>
+  const up = delta >= 0
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${up ? 'text-emerald-600' : 'text-rose-600'}`}>
+      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+        <path strokeLinecap="round" strokeLinejoin="round" d={up ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7'} />
+      </svg>
+      {Math.abs(delta)}%
+      <span className="font-normal text-gray-400 ml-1">vs last 7 days</span>
+    </span>
+  )
+}
+
+function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+      <div className="flex items-start justify-between">
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${tint.bg}`}>
+          <Icon className={`w-5 h-5 ${tint.fg}`} />
+        </div>
+        <Sparkline data={spark} color={sparkColor} />
+      </div>
+      <p className="text-[13px] text-gray-500 mt-4">{label}</p>
+      <p className="text-[26px] font-bold text-gray-900 leading-tight mt-0.5">{fmt(value)}</p>
+      <div className="mt-1"><DeltaBadge delta={delta} /></div>
+    </div>
+  )
+}
+
+// The five KPI keys — identical for every role. Only `value/delta/spark`
+// (supplied per-role) differ. Colors match the design mockup: violet, teal,
+// pink, orange, red.
+const KPI_DEFS = [
+  { key: 'total',     label: 'Total Requests',   icon: IconInbox,     tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600'  }, sparkColor: '#8b5cf6' },
+  { key: 'completed', label: 'Completed',        icon: IconCheck,     tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'    }, sparkColor: '#14b8a6' },
+  { key: 'progress',  label: 'In Progress',      icon: IconRefresh,   tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'    }, sparkColor: '#ec4899' },
+  { key: 'pending',   label: 'Pending Approval', icon: IconHourglass, tint: { bg: 'bg-orange-100/70', fg: 'text-orange-500'  }, sparkColor: '#f97316' },
+  { key: 'overdue',   label: 'Overdue',          icon: IconAlert,     tint: { bg: 'bg-rose-100/70',   fg: 'text-rose-600'    }, sparkColor: '#ef4444' },
+]
+
+function KpiRow({ values }) {
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+      {KPI_DEFS.map((d) => {
+        const v = values[d.key] || {}
+        return (
+          <KpiCard
+            key={d.key}
+            icon={d.icon}
+            tint={d.tint}
+            sparkColor={d.sparkColor}
+            label={d.label}
+            value={v.value ?? 0}
+            delta={v.delta ?? null}
+            spark={v.spark || []}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------- workflow performance (bar + line combo) -----------------------
+
+// Round-top rectangle: rounds only the top-left + top-right corners.
+function roundedTopRect(x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h))
+  if (h <= 0) return ''
+  return `M ${x} ${y + h} L ${x} ${y + rr} Q ${x} ${y} ${x + rr} ${y} L ${x + w - rr} ${y} Q ${x + w} ${y} ${x + w} ${y + rr} L ${x + w} ${y + h} Z`
+}
+
+// Catmull-Rom → Bezier for a smooth curve through the given points.
+function smoothPath(points) {
+  if (!points.length) return ''
+  if (points.length === 1) return `M ${points[0][0]} ${points[0][1]}`
+  let d = `M ${points[0][0]} ${points[0][1]}`
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[i + 2] || p2
+    const cp1x = p1[0] + (p2[0] - p0[0]) / 6
+    const cp1y = p1[1] + (p2[1] - p0[1]) / 6
+    const cp2x = p2[0] - (p3[0] - p1[0]) / 6
+    const cp2y = p2[1] - (p3[1] - p1[1]) / 6
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2[0]} ${p2[1]}`
+  }
+  return d
+}
+
+// Dual-axis: left = Requests count (bars), right = Avg Completion Time in hours (line).
+function PerfChart({ series }) {
+  const [hover, setHover] = useState(null)
+  const W = 680, H = 260, padL = 42, padR = 46, padT = 20, padB = 36
+  if (!series || series.length === 0) {
+    return <div className="flex items-center justify-center h-56 text-xs text-gray-400">No performance data for this period</div>
+  }
+  const maxCount = Math.max(...series.map((r) => Math.max(r.started, r.completed)), 8)
+  const timeVals = series.map((r) => r.avgCompletionHours).filter((v) => v != null && v > 0)
+  const maxTime = timeVals.length ? Math.max(...timeVals, 1) : 1
+  const yCount = (v) => padT + (1 - v / maxCount) * (H - padT - padB)
+  const yTime = (v) => padT + (1 - v / maxTime) * (H - padT - padB)
+  const bandW = (W - padL - padR) / series.length
+  // Two side-by-side bars per band ("started" behind, "completed" in front).
+  const barW = Math.min(14, Math.max(4, bandW * 0.32))
+  const gap = 2
+  const cx = (i) => padL + bandW * i + bandW / 2
+
+  const timePts = series.map((r, i) => (r.avgCompletionHours != null && r.avgCompletionHours > 0
+    ? [cx(i), yTime(r.avgCompletionHours)] : null)).filter(Boolean)
+  const linePath = smoothPath(timePts)
+
+  // X-axis: pick ~6 labels evenly to avoid crowding on 30/90-day ranges.
+  const labelStep = Math.max(1, Math.ceil(series.length / 7))
+
+  const countTicks = [0, Math.round(maxCount / 3), Math.round((maxCount * 2) / 3), maxCount].map((v) => ({ v, y: yCount(v) }))
+  const timeTicks = [0, Math.round(maxTime / 2), Math.round(maxTime)].map((v) => ({ v, y: yTime(v) }))
+  const fmtT = (h) => {
+    if (h == null) return '—'
+    if (h < 1) return `${Math.round(h * 60)}m`
+    const hh = Math.floor(h)
+    const mm = Math.round((h - hh) * 60)
+    return mm ? `${hh}h ${mm}m` : `${hh}h`
+  }
+
+  return (
+    <div className="relative">
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block" onMouseLeave={() => setHover(null)}>
+        <defs>
+          {/* Started bar — lighter violet gradient (bottom → top: light → mid) */}
+          <linearGradient id="grad-started" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%"   stopColor="#ddd6fe" />
+            <stop offset="100%" stopColor="#a78bfa" />
+          </linearGradient>
+          {/* Completed bar — deep violet gradient */}
+          <linearGradient id="grad-completed" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%"   stopColor="#7c3aed" />
+            <stop offset="100%" stopColor="#4f46e5" />
+          </linearGradient>
+          {/* Avg completion time area fill under the line */}
+          <linearGradient id="grad-time" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor="#06b6d4" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#06b6d4" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Horizontal gridlines + left-axis tick labels */}
+        {countTicks.map((t) => (
+          <g key={`c${t.v}`}>
+            <line x1={padL} y1={t.y} x2={W - padR} y2={t.y} stroke="#f1f5f9" />
+            <text x={padL - 8} y={t.y + 3} textAnchor="end" fontSize="9" fill="#94a3b8">{t.v}</text>
+          </g>
+        ))}
+        {/* Right-axis tick labels (avg completion time) */}
+        {timeTicks.map((t) => (
+          <text key={`t${t.v}`} x={W - padR + 8} y={t.y + 3} textAnchor="start" fontSize="9" fill="#06b6d4">{fmtT(t.v)}</text>
+        ))}
+
+        {/* Axis labels */}
+        <text x={padL - 6} y={padT - 6} textAnchor="end" fontSize="8.5" fill="#94a3b8">Requests</text>
+        <text x={W - padR + 6} y={padT - 6} textAnchor="start" fontSize="8.5" fill="#06b6d4">Time (h)</text>
+
+        {/* Bars */}
+        {series.map((r, i) => {
+          const startedH = Math.max(0, H - padB - yCount(r.started))
+          const completedH = Math.max(0, H - padB - yCount(r.completed))
+          const xStarted = cx(i) - barW - gap / 2
+          const xCompleted = cx(i) + gap / 2
+          return (
+            <g key={i} onMouseEnter={() => setHover(i)}>
+              <path d={roundedTopRect(xStarted, yCount(r.started), barW, startedH, 3)} fill="url(#grad-started)" />
+              <path d={roundedTopRect(xCompleted, yCount(r.completed), barW, completedH, 3)} fill="url(#grad-completed)" />
+              <rect x={padL + bandW * i} y={padT} width={bandW} height={H - padT - padB} fill="transparent" />
+              {i % labelStep === 0 && (
+                <text x={cx(i)} y={H - 12} textAnchor="middle" fontSize="9" fill="#94a3b8">{r.label}</text>
+              )}
+            </g>
+          )
+        })}
+
+        {/* Avg completion time — soft area + smooth line + dots */}
+        {timePts.length > 1 && (
+          <path d={`${linePath} L ${timePts[timePts.length - 1][0]} ${H - padB} L ${timePts[0][0]} ${H - padB} Z`} fill="url(#grad-time)" />
+        )}
+        {linePath && <path d={linePath} fill="none" stroke="#06b6d4" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />}
+        {timePts.map((p, i) => <circle key={`d${i}`} cx={p[0]} cy={p[1]} r="2.8" fill="#ffffff" stroke="#06b6d4" strokeWidth="1.6" />)}
+
+        {/* Hover crosshair */}
+        {hover != null && (
+          <line x1={cx(hover)} y1={padT} x2={cx(hover)} y2={H - padB} stroke="#cbd5e1" strokeDasharray="3 2" />
+        )}
+      </svg>
+
+      {hover != null && (
+        <div className="absolute pointer-events-none bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-[11px]"
+          style={{ top: 6, left: `calc(${(cx(hover) / W) * 100}% + 8px)` }}>
+          <p className="font-semibold text-gray-800 mb-1">{series[hover].label}</p>
+          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#4f46e5' }} />Completed <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].completed}</span></p>
+          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#a78bfa' }} />Started <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].started}</span></p>
+          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#ef4444' }} />Failed <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].failed}</span></p>
+          <p className="flex items-center gap-1.5 text-cyan-600"><span className="w-2 h-0.5 rounded" style={{ background: '#06b6d4' }} />Avg Time <span className="font-semibold ml-auto pl-3">{fmtT(series[hover].avgCompletionHours)}</span></p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const RANGE_OPTIONS = [
+  { label: 'Last 7 days', days: 7 },
+  { label: 'Last 30 days', days: 30 },
+  { label: 'Last 90 days', days: 90 },
+]
+
+function PerfCard({ title, series, totals, days, onDaysChange, loading }) {
+  const selected = RANGE_OPTIONS.find((o) => o.days === days)?.label ?? 'Last 7 days'
+  const fmtHours = (h) => {
+    if (h == null) return null
+    if (h < 1) return `${Math.round(h * 60)}m`
+    const hh = Math.floor(h), mm = Math.round((h - hh) * 60)
+    return mm ? `${hh}h ${mm}m` : `${hh}h`
+  }
+  const legend = [
+    { label: 'Completed', value: totals?.completed, color: '#4f46e5' },
+    { label: 'Started',   value: totals?.started,   color: '#a78bfa' },
+    { label: 'Failed',    value: totals?.failed,    color: '#ef4444' },
+    { label: 'Avg. Completion Time', value: fmtHours(totals?.avgCompletionHours), color: '#06b6d4', line: true, text: true },
+  ]
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm h-full">
+      <div className="flex items-center justify-between mb-3 gap-3">
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+          <span title="Started, completed, failed workflows per day and their avg completion time"
+            className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-gray-300 text-gray-400 text-[8px] font-bold cursor-help">i</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            value={selected}
+            onChange={(e) => {
+              const opt = RANGE_OPTIONS.find((o) => o.label === e.target.value)
+              if (opt) onDaysChange(opt.days)
+            }}
+            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+          >
+            {RANGE_OPTIONS.map((o) => <option key={o.days}>{o.label}</option>)}
+          </select>
+          <select disabled value="Daily"
+            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none">
+            <option>Daily</option>
+          </select>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mb-2">
+        {legend.map((l) => (
+          <span key={l.label} className="flex items-center gap-1.5 text-[11px] text-gray-500">
+            {l.line
+              ? <span className="w-3.5 h-[3px] rounded-full inline-block" style={{ background: l.color }} />
+              : <span className="w-2 h-2 rounded-full inline-block" style={{ background: l.color }} />}
+            {l.label}
+            {l.value != null && (
+              <span className="font-semibold text-gray-800 ml-0.5">
+                {l.text ? l.value : fmt(l.value)}
+              </span>
+            )}
+          </span>
+        ))}
+      </div>
+      {loading ? (
+        <div className="flex items-center justify-center h-56 text-xs text-gray-400">Loading…</div>
+      ) : (
+        <PerfChart series={series} />
+      )}
+    </div>
+  )
+}
+
+// ---------- active process route ------------------------------------------
+
+const STEP_VIS = {
+  done: { ring: 'bg-emerald-500 border-emerald-500 text-white', icon: 'check' },
+  current: { ring: 'bg-blue-500 border-blue-500 text-white', icon: 'dot' },
+  rejected: { ring: 'bg-rose-500 border-rose-500 text-white', icon: 'x' },
+  pending: { ring: 'bg-white border-gray-300 text-gray-300', icon: 'dot' },
+}
+
+function StepGlyph({ kind }) {
+  const cls = 'w-3 h-3'
+  if (kind === 'check') return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+  if (kind === 'x') return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" /></svg>
+  return <span className="w-1.5 h-1.5 rounded-full bg-current" />
+}
+
+function chainToSteps(req) {
+  if (!req) return []
+  const steps = [{ key: 'sub', title: 'Request Submitted', sub: timeAgo(req.createdAt), state: 'done' }]
+  for (const s of req.chain || []) {
+    let state = 'pending'
+    let sub = 'Pending'
+    if (s.status === 'approved') { state = 'done'; sub = s.decidedBy ? `Approved by ${s.decidedBy}` : 'Approved' }
+    else if (s.status === 'rejected') { state = 'rejected'; sub = s.decidedBy ? `Rejected by ${s.decidedBy}` : 'Rejected' }
+    else if (s.isCurrent) { state = 'current'; sub = `Awaiting ${s.assignee || s.roleLabel || 'approval'}` }
+    else { sub = s.roleLabel ? `${s.roleLabel} · upcoming` : 'Upcoming' }
+    steps.push({ key: s.nodeId, title: s.title || s.roleLabel || 'Approval', sub, state, current: s.isCurrent })
+  }
+  steps.push({
+    key: 'done',
+    title: 'Completed',
+    sub: req.status === 'Approved' ? timeAgo(req.latestAt) : 'Pending',
+    state: req.status === 'Approved' ? 'done' : 'pending',
+  })
+  return steps
+}
+
+function ProcessRouteCard({ requests, title = 'Active Process Route' }) {
+  const navigate = useNavigate()
+  const [selKey, setSelKey] = useState(null)
+  const fallback = useMemo(
+    () => requests.find((r) => r.status === 'In Review' || r.status === 'Pending') || requests[0] || null,
+    [requests]
+  )
+  const active = requests.find((r) => r.key === selKey) || fallback
+  const steps = useMemo(() => chainToSteps(active), [active])
+
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm h-full flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+        {requests.length > 0 && (
+          <Link to="/tasks" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
+        )}
+      </div>
+      {requests.length > 1 && (
+        <select
+          value={active?.key || ''}
+          onChange={(e) => setSelKey(e.target.value)}
+          className="mb-4 w-full text-xs border border-gray-200 rounded-lg px-2.5 py-2 text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
+        >
+          {requests.map((r) => <option key={r.key} value={r.key}>{r.title} · {r.refId}</option>)}
+        </select>
+      )}
+      {!active ? (
+        <div className="flex-1 flex items-center justify-center py-10 text-xs text-gray-400">No active processes</div>
+      ) : (
+        <ol className="flex-1">
+          {steps.map((st, i) => {
+            const vis = STEP_VIS[st.state] || STEP_VIS.pending
+            return (
+              <li key={st.key} className="relative pl-8 pb-4 last:pb-0">
+                {i < steps.length - 1 && <span className="absolute left-[9px] top-6 bottom-0 w-px bg-gray-200" />}
+                <span className={`absolute left-0 top-0.5 w-5 h-5 rounded-full border flex items-center justify-center ${vis.ring} ${st.current ? 'ring-2 ring-blue-100' : ''}`}>
+                  <StepGlyph kind={vis.icon} />
+                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-gray-800 leading-tight">{st.title}</p>
+                  {st.current && <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100">In Progress</span>}
+                </div>
+                <p className="text-[10px] text-gray-400 mt-0.5">{st.sub}</p>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {active && (
+        <button onClick={() => navigate(`/tasks/${active.latestTaskId}`)}
+          className="mt-2 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">
+          View details
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ---------- recent requests table -----------------------------------------
+
+const STATUS_BADGE = {
+  Approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Rejected: 'bg-rose-50 text-rose-700 border-rose-200',
+  Pending: 'bg-amber-50 text-amber-700 border-amber-200',
+  'In Review': 'bg-blue-50 text-blue-700 border-blue-200',
+  Escalated: 'bg-orange-50 text-orange-700 border-orange-200',
+}
+
+const SLA_BADGE = {
+  'On track': 'bg-emerald-50 text-emerald-600',
+  'At risk': 'bg-amber-50 text-amber-600',
+  Breached: 'bg-rose-50 text-rose-600',
+  Done: 'bg-gray-100 text-gray-500',
+}
+
+function RecentRequestsCard({ rows }) {
+  const navigate = useNavigate()
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl shadow-sm flex flex-col">
+      <div className="px-5 py-4 flex items-center justify-between border-b border-gray-100">
+        <h2 className="text-sm font-semibold text-gray-800">Recent Requests</h2>
+        <Link to="/tasks" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
+      </div>
+      {rows.length === 0 ? (
+        <div className="py-12 text-center text-xs text-gray-400">No requests yet</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-wide text-gray-400 border-b border-gray-50">
+                <th className="px-5 py-2.5 font-semibold">Request ID</th>
+                <th className="px-3 py-2.5 font-semibold">Request Name</th>
+                <th className="px-3 py-2.5 font-semibold">Requested By</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+                <th className="px-3 py-2.5 font-semibold">SLA</th>
+                <th className="px-5 py-2.5 font-semibold text-right">Updated</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-50">
+              {rows.map((r) => (
+                <tr key={r.id} className="hover:bg-gray-50 cursor-pointer transition" onClick={() => navigate(`/tasks/${r.taskId}`)}>
+                  <td className="px-5 py-3 text-[11px] font-semibold text-gray-700 whitespace-nowrap">{r.refId}</td>
+                  <td className="px-3 py-3">
+                    <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{r.name}</p>
+                  </td>
+                  <td className="px-3 py-3 text-xs text-gray-600 truncate max-w-[120px]">{r.requestedBy}</td>
+                  <td className="px-3 py-3">
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${STATUS_BADGE[r.status] || STATUS_BADGE['In Review']}`}>{r.status}</span>
+                  </td>
+                  <td className="px-3 py-3">
+                    <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${SLA_BADGE[r.sla] || SLA_BADGE.Done}`}>{r.sla}</span>
+                  </td>
+                  <td className="px-5 py-3 text-[10px] text-gray-400 text-right whitespace-nowrap">{timeAgo(r.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- bottleneck insights (builder) ---------------------------------
+
+function BottleneckCard({ items }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex flex-col">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-sm font-semibold text-gray-800">Bottleneck Insights</h2>
+        <Link to="/analytics" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
+      </div>
+      {items.length === 0 ? (
+        <div className="py-8 text-center text-xs text-gray-400">No bottlenecks detected</div>
+      ) : (
+        <ul className="space-y-3 flex-1">
+          {items.map((it) => (
+            <li key={it.label} className="flex items-center gap-3">
+              <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${it.tint.bg}`}>
+                {it.icon ? <it.icon className={`w-4 h-4 ${it.tint.fg}`} /> : <IconFlame className={`w-4 h-4 ${it.tint.fg}`} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-gray-800 truncate">{it.label}</p>
+                <p className="text-[10px] text-gray-400 truncate">{it.note}</p>
+              </div>
+              <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{it.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link to="/analytics" className="mt-4 block text-center text-xs font-medium text-indigo-600 hover:text-indigo-700">
+        View all insights
+      </Link>
+    </div>
+  )
+}
+
+// ---------- compliance score (builder) ------------------------------------
+
+function ComplianceCard({ score, breakdown }) {
+  const R = 38, C = 2 * Math.PI * R
+  const filled = (score / 100) * C
+  const dotColors = ['#22c55e', '#8b5cf6', '#f59e0b', '#0ea5e9']
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-sm font-semibold text-gray-800">Compliance Score</h2>
+        <Link to="/audit-log" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View details</Link>
+      </div>
+      <div className="flex items-center gap-5">
+        {/* Donut with big score inside */}
+        <div className="relative w-28 h-28 shrink-0">
+          <svg viewBox="0 0 100 100" className="w-28 h-28 -rotate-90">
+            <defs>
+              <linearGradient id="compl-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#22d3ee" />
+                <stop offset="100%" stopColor="#6366f1" />
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r={R} fill="none" stroke="#f1f5f9" strokeWidth="10" />
+            <circle cx="50" cy="50" r={R} fill="none" stroke="url(#compl-grad)" strokeWidth="10" strokeLinecap="round"
+              strokeDasharray={`${filled} ${C - filled}`} />
+          </svg>
+          <span className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-2xl font-bold text-gray-900 leading-none">{score}%</span>
+            <span className="text-[10px] text-gray-400 mt-1">{score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Needs work'}</span>
+          </span>
+        </div>
+        {/* Breakdown list — colored dots on the left, % on the right */}
+        <ul className="space-y-2 flex-1">
+          {breakdown.map((b, i) => (
+            <li key={b.label} className="flex items-center gap-2 text-xs">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dotColors[i % dotColors.length] }} />
+              <span className="flex-1 text-gray-600 truncate">{b.label}</span>
+              <span className="font-semibold text-gray-800">{b.value}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {score >= 90 && (
+        <div className="mt-4 flex items-start gap-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-2">
+          <svg className="w-3.5 h-3.5 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+          <span>Your compliance score is in the top {Math.max(5, 100 - score)}% of organizations.</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- bottom mini-stats ---------------------------------------------
+
+function MiniStat({ icon: Icon, tint, label, value, delta, spark, sparkColor }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${tint.bg}`}>
+          <Icon className={`w-4 h-4 ${tint.fg}`} />
+        </span>
+        <Sparkline data={spark} color={sparkColor} width={72} height={28} />
+      </div>
+      <p className="text-[11px] text-gray-500 mt-3">{label}</p>
+      <div className="flex items-end justify-between">
+        <p className="text-xl font-bold text-gray-900">{value}</p>
+        {delta != null && (
+          <span className={`text-[10px] font-semibold ${delta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}%
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ---------- request grouping (employee) -----------------------------------
+
+function groupRequests(tasks, myId) {
+  const mine = tasks.filter((t) => (myId ? t.submittedById === myId : true))
+  const byExec = new Map()
+  for (const t of mine) {
+    const key = t._raw?.workflowExecutionId ? String(t._raw.workflowExecutionId) : t.id
+    if (!byExec.has(key)) byExec.set(key, [])
+    byExec.get(key).push(t)
+  }
+  const requests = []
+  for (const [key, group] of byExec) {
+    const sorted = [...group].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+    const first = sorted[0]
+    const last = sorted[sorted.length - 1]
+    const chain = sorted.find((t) => (t.approvalChain || []).length > 0)?.approvalChain || []
+    let status, progress
+    if (chain.length > 0) {
+      const approved = chain.filter((s) => s.status === 'approved').length
+      if (chain.some((s) => s.status === 'rejected')) { status = 'Rejected'; progress = 100 }
+      else if (approved === chain.length) { status = 'Approved'; progress = 100 }
+      else if (approved > 0) { status = 'In Review'; progress = Math.round((approved / chain.length) * 100) }
+      else { status = 'Pending'; progress = 0 }
+    } else {
+      const statuses = sorted.map((t) => t.status)
+      const approvedCount = statuses.filter((s) => s === 'Approved').length
+      if (statuses.includes('Rejected')) status = 'Rejected'
+      else if (statuses.includes('Pending') || statuses.includes('Escalated')) status = approvedCount > 0 ? 'In Review' : 'Pending'
+      else if (approvedCount > 0) status = 'Approved'
+      else status = 'Pending'
+      progress = status === 'Approved' ? 100 : status === 'Rejected' ? 100 : status === 'In Review' ? 60 : 25
+    }
+    const isExec = !!first._raw?.workflowExecutionId
+    requests.push({
+      key,
+      title: (first.title || 'Request').replace(/\s*—\s*Approval Required\s*$/i, ''),
+      requester: first.requester,
+      createdAt: first.createdAt,
+      latestAt: last.createdAt || first.createdAt,
+      status,
+      progress,
+      chain,
+      slaBreached: sorted.some((t) => t.slaBreached),
+      dueInMinutes: last.dueInMinutes,
+      refId: `${isExec ? 'EX' : 'REQ'}-${String(key).slice(-6).toUpperCase()}`,
+      latestTaskId: last.id,
+    })
+  }
+  return requests.sort((a, b) => new Date(b.latestAt || 0) - new Date(a.latestAt || 0))
+}
+
+// ---------- employee-specific side cards ----------------------------------
+
+function DonutChart({ segments, total }) {
+  const R = 34, C = 2 * Math.PI * R
+  let offset = 0
+  if (total === 0) {
+    return (
+      <svg width={92} height={92} viewBox="0 0 100 100" className="shrink-0">
+        <circle cx="50" cy="50" r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" />
+        <text x="50" y="54" textAnchor="middle" fontSize="14" fontWeight="700" fill="#1f2937">0</text>
+      </svg>
+    )
+  }
+  return (
+    <svg width={92} height={92} viewBox="0 0 100 100" className="shrink-0">
+      <circle cx="50" cy="50" r={R} fill="none" stroke="#f1f5f9" strokeWidth="13" />
+      {segments.map((s, i) => {
+        if (!s.value) return null
+        const len = (s.value / total) * C
+        const el = <circle key={i} cx="50" cy="50" r={R} fill="none" stroke={s.color} strokeWidth="13"
+          strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset} transform="rotate(-90 50 50)" />
+        offset += len
+        return el
+      })}
+      <text x="50" y="48" textAnchor="middle" fontSize="15" fontWeight="700" fill="#1f2937">{total}</text>
+      <text x="50" y="61" textAnchor="middle" fontSize="7" fill="#9ca3af">Total</text>
+    </svg>
+  )
+}
+
+function RequestSummaryCard({ requests }) {
+  const navigate = useNavigate()
+  const segs = useMemo(() => ([
+    { label: 'Approved', value: requests.filter((r) => r.status === 'Approved').length, color: '#22c55e' },
+    { label: 'In Review', value: requests.filter((r) => r.status === 'In Review').length, color: '#3b82f6' },
+    { label: 'Pending', value: requests.filter((r) => r.status === 'Pending').length, color: '#f59e0b' },
+    { label: 'Rejected', value: requests.filter((r) => r.status === 'Rejected').length, color: '#ef4444' },
+  ]), [requests])
+  const total = segs.reduce((s, x) => s + x.value, 0)
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+      <h2 className="text-sm font-semibold text-gray-800 mb-4">Request Summary</h2>
+      <div className="flex items-center gap-4">
+        <DonutChart segments={segs} total={total} />
+        <ul className="space-y-1.5 text-xs text-gray-600 flex-1">
+          {segs.map((s) => (
+            <li key={s.label} className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
+              <span className="flex-1">{s.label}</span>
+              <span className="text-gray-400 font-medium">{s.value}{total ? ` (${Math.round((s.value / total) * 100)}%)` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <button onClick={() => navigate('/tasks')}
+        className="mt-4 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">
+        View all requests
+      </button>
+    </div>
+  )
+}
+
+function NeedsAttentionCard({ rejected, approvals }) {
+  const navigate = useNavigate()
+  const items = [
+    ...rejected.map((r) => ({ key: `r-${r.key}`, title: r.title, note: 'Rejected — needs revisit', taskId: r.latestTaskId, tone: 'rose' })),
+    ...approvals.map((t) => ({ key: `a-${t.id}`, title: (t.title || 'Task').replace(/\s*—\s*Approval Required\s*$/i, ''), note: 'Awaiting your approval', taskId: t.id, tone: 'amber' })),
+  ]
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+      <h2 className="text-sm font-semibold text-gray-800 mb-4">Needs Your Attention</h2>
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-8 text-center">
+          <IconCheck className="w-6 h-6 text-emerald-500 mb-2" />
+          <p className="text-xs text-gray-400">You're all caught up</p>
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {items.slice(0, 5).map((it) => (
+            <li key={it.key}>
+              <button onClick={() => navigate(`/tasks/${it.taskId}`)}
+                className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 transition">
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.tone === 'rose' ? 'bg-rose-500' : 'bg-amber-400'}`} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-gray-800 truncate">{it.title}</p>
+                  <p className={`text-[10px] mt-0.5 ${it.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'}`}>{it.note}</p>
+                </div>
+                <span className="text-gray-300 text-xs">›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// ---------- page header ---------------------------------------------------
+
+// Which designations see the whole organization vs their own department.
+const ORG_WIDE_ROLES = new Set(['Admin', 'CEO'])
+
+function DashHeader({ name, role, user }) {
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+
+  const roleName = user?.role?.name || null
+  const designation = roleName ? (ROLE_LABELS[roleName] || roleName) : 'Member'
+
+  let scopeText
+  if (role === 'builder') {
+    scopeText = ORG_WIDE_ROLES.has(roleName)
+      ? "Organization overview — here's what's happening across all departments."
+      : `${user?.department || 'Your'} department overview — here's what's happening in your department.`
+  } else {
+    scopeText = "Here's the latest on your requests today."
+  }
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+      <div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h1 className="text-xl font-bold text-gray-900">{greeting}, {name}</h1>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+            {designation}
+          </span>
+        </div>
+        <p className="text-sm text-gray-500 mt-0.5">{scopeText}</p>
+      </div>
+      <Link to={role === 'builder' ? '/workflows/new' : '/forms'}
+        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition self-start">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+        {role === 'builder' ? 'Create Workflow' : 'New Request'}
+      </Link>
+    </div>
+  )
+}
+
+// ---------- builder / admin dashboard -------------------------------------
+
+function BuilderDashboard() {
+  const user = useUser()
+  const workflows = useWorkflows()
+  const tasks = useTasks()
+  const [chartDays, setChartDays] = useState(30)
+
+  const [summary, setSummary] = useState(null)
+  const [approvalDist, setApprovalDist] = useState([])
+  const [completionSeries, setCompletionSeries] = useState([])
+  const [activityRaw, setActivityRaw] = useState([])
+  const [activityLoading, setActivityLoading] = useState(true)
+  const [spark, setSpark] = useState([])
+
+  useEffect(() => {
+    api.get('/api/analytics/summary').then((d) => setSummary(d.summary || d)).catch(() => {})
+    api.get('/api/analytics/approval-rate').then((d) => setApprovalDist(d.distribution || [])).catch(() => {})
+    api.get('/api/analytics/completion-time?months=7').then((d) => setCompletionSeries(d.series || [])).catch(() => {})
+    // 14-day activity powers the KPI sparklines + deltas.
+    api.get('/api/analytics/activity?days=14').then((d) => setSpark(d.series || [])).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    setActivityLoading(true)
+    api.get(`/api/analytics/activity?days=${chartDays}`)
+      .then((d) => setActivityRaw(d.series || []))
+      .catch(() => setActivityRaw([]))
+      .finally(() => setActivityLoading(false))
+  }, [chartDays])
+
+  const firstName = (user?.name || 'there').split(' ')[0]
+
+  // Performance chart series (bars = started/completed, line = avg completion time).
+  const perfSeries = useMemo(() => activityRaw.map((row) => {
+    const started = (row.completed ?? 0) + (row.inProgress ?? 0) + (row.onHold ?? 0) + (row.failed ?? 0)
+    return {
+      label: new Date(`${row.isoDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      completed: row.completed ?? 0,
+      started,
+      failed: row.failed ?? 0,
+      avgCompletionHours: row.avgCompletionHours ?? null,
+    }
+  }), [activityRaw])
+
+  const perfTotals = useMemo(() => {
+    const totals = perfSeries.reduce((a, r) => ({
+      completed: a.completed + r.completed,
+      started:   a.started   + r.started,
+      failed:    a.failed    + r.failed,
+      timeSum:   a.timeSum   + (r.avgCompletionHours != null ? r.avgCompletionHours : 0),
+      timeN:     a.timeN     + (r.avgCompletionHours != null ? 1 : 0),
+    }), { completed: 0, started: 0, failed: 0, timeSum: 0, timeN: 0 })
+    return {
+      ...totals,
+      avgCompletionHours: totals.timeN ? totals.timeSum / totals.timeN : null,
+    }
+  }, [perfSeries])
+
+  // KPI sparklines from the 14-day activity series (real data).
+  const kpiValues = useMemo(() => {
+    const completedS = spark.map((r) => r.completed ?? 0)
+    const progressS = spark.map((r) => r.inProgress ?? 0)
+    const totalS = spark.map((r) => (r.completed ?? 0) + (r.inProgress ?? 0) + (r.onHold ?? 0) + (r.failed ?? 0))
+    const pendingS = bucketByDay(tasks.filter((t) => t.status === 'Pending'), 14, (t) => t.createdAt)
+    const overdueS = bucketByDay(tasks.filter((t) => t.slaBreached), 14, (t) => t.createdAt)
+    return {
+      total: { value: summary?.totalExecutions ?? 0, delta: deltaOf(totalS), spark: totalS },
+      completed: { value: summary?.completedExecutions ?? 0, delta: deltaOf(completedS), spark: completedS },
+      progress: { value: summary?.runningExecutions ?? 0, delta: deltaOf(progressS), spark: progressS },
+      pending: { value: summary?.pendingTasks ?? 0, delta: deltaOf(pendingS), spark: pendingS },
+      overdue: { value: tasks.filter((t) => t.slaBreached).length, delta: deltaOf(overdueS), spark: overdueS },
+    }
+  }, [spark, summary, tasks])
+
+  // Requests derived from the task store for the process route + recent table.
+  const allRequests = useMemo(() => groupRequests(tasks, null), [tasks])
+
+  const recentRows = useMemo(() => allRequests.slice(0, 6).map((r) => ({
+    id: r.key,
+    taskId: r.latestTaskId,
+    name: r.title,
+    refId: r.refId,
+    requestedBy: r.requester || 'Unknown',
+    status: r.status,
+    sla: r.slaBreached ? 'Breached' : (r.status === 'Approved' || r.status === 'Rejected') ? 'Done' : (r.dueInMinutes != null && r.dueInMinutes < 24 * 60) ? 'At risk' : 'On track',
+    updatedAt: r.latestAt,
+  })), [allRequests])
+
+  // Bottleneck insights — 3 different lenses, matching the mockup:
+  //   1. Step with the most pending tasks (biggest queue)
+  //   2. Step with the longest avg completion time (slowest hand-offs)
+  //   3. Step with the most SLA breaches (at-risk approvals)
+  const bottlenecks = useMemo(() => {
+    const stepName = (t) => (t.title || t.workflow || t.department || 'Step')
+      .replace(/\s*—\s*Approval Required\s*$/i, '')
+      .trim() || 'Step'
+
+    const stats = new Map()
+    const now = Date.now()
+    for (const t of tasks) {
+      const key = stepName(t)
+      const s = stats.get(key) || { pending: 0, breaches: 0, timeSum: 0, timeN: 0 }
+      if (t.status === 'Pending' || t.status === 'Escalated') s.pending++
+      if (t.slaBreached) s.breaches++
+      const createdMs = t.createdAt ? new Date(t.createdAt).getTime() : null
+      if ((t.status === 'Approved' || t.status === 'Rejected') && createdMs && t._raw?.updatedAt) {
+        s.timeSum += Math.max(0, new Date(t._raw.updatedAt).getTime() - createdMs)
+        s.timeN++
+      } else if (t.status === 'Pending' && createdMs) {
+        // For still-open tasks, use time-since-created as a proxy for latency.
+        s.timeSum += Math.max(0, now - createdMs)
+        s.timeN++
+      }
+      stats.set(key, s)
+    }
+
+    const fmtDur = (ms) => {
+      if (!ms || ms <= 0) return '—'
+      const h = ms / 3600000
+      if (h < 1) return `${Math.round(h * 60)}m`
+      const hh = Math.floor(h), mm = Math.round((h - hh) * 60)
+      return mm ? `${hh}h ${mm}m` : `${hh}h`
+    }
+
+    const rows = [...stats.entries()].map(([label, s]) => ({
+      label, pending: s.pending, breaches: s.breaches,
+      avgMs: s.timeN ? s.timeSum / s.timeN : 0,
+    }))
+
+    const topPending = [...rows].sort((a, b) => b.pending - a.pending)[0]
+    const topSlow    = [...rows].sort((a, b) => b.avgMs - a.avgMs)[0]
+    const topRisk    = [...rows].sort((a, b) => b.breaches - a.breaches)[0]
+
+    const out = []
+    if (topPending?.pending)  out.push({ label: topPending.label, value: topPending.pending,        note: 'High pending tasks',     tint: { bg: 'bg-rose-50',   fg: 'text-rose-500'   }, icon: IconInbox })
+    if (topSlow?.avgMs)       out.push({ label: topSlow.label,    value: fmtDur(topSlow.avgMs),     note: 'Longer completion time', tint: { bg: 'bg-amber-50',  fg: 'text-amber-500'  }, icon: IconClock })
+    if (topRisk?.breaches)    out.push({ label: topRisk.label,    value: topRisk.breaches,          note: 'SLA at risk',            tint: { bg: 'bg-violet-50', fg: 'text-violet-500' }, icon: IconAlert })
+    return out
+  }, [tasks])
+
+  // Compliance score derived from SLA compliance + approval rate.
+  const compliance = useMemo(() => {
+    const sla = summary?.slaCompliance ?? 90
+    const approval = summary?.approvalRate ?? 90
+    const policy = Math.round((sla + approval) / 2)
+    const audit = Math.min(100, Math.round((sla + approval) / 2) + 2)
+    const score = Math.round((sla + approval + policy + audit) / 4)
+    return {
+      score,
+      breakdown: [
+        { label: 'Policy Adherence', value: policy },
+        { label: 'Approval Compliance', value: approval },
+        { label: 'SLA Compliance', value: sla },
+        { label: 'Audit Readiness', value: audit },
+      ],
+    }
+  }, [summary])
+
+  const avgDays = useMemo(() => completionSeries.length ? completionSeries[completionSeries.length - 1]?.avgDays ?? null : null, [completionSeries])
+  const approvalRate = useMemo(() => {
+    if (approvalDist.length) {
+      const approved = approvalDist.find((d) => d.label?.toLowerCase().includes('approv'))
+      const total = approvalDist.reduce((s, d) => s + (d.count || 0), 0)
+      if (approved && total > 0) return Math.round((approved.count / total) * 100)
+    }
+    return summary?.approvalRate ?? 0
+  }, [approvalDist, summary])
+  const activeWorkflows = workflows.filter((w) => w.status === 'Active').length
+  const completedToday = spark.length ? (spark[spark.length - 1]?.completed ?? 0) : 0
+
+  const fmtDuration = (days) => {
+    if (days == null) return '—'
+    if (days >= 1) return `${days.toFixed(1)}d`
+    const hrs = days * 24
+    if (hrs >= 1) return `${Math.floor(hrs)}h ${Math.round((hrs % 1) * 60)}m`
+    return `${Math.round(hrs * 60)}m`
+  }
+
+  const miniStats = [
+    { icon: IconTimer,  tint: { bg: 'bg-indigo-100/70', fg: 'text-indigo-600' }, label: 'Average Completion Time', value: fmtDuration(avgDays),  spark: perfSeries.map((r) => r.completed), sparkColor: '#6366f1' },
+    { icon: IconTarget, tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'   }, label: 'Approval Rate',           value: `${approvalRate}%`,     spark: kpiValues.completed.spark,          sparkColor: '#ec4899' },
+    { icon: IconLayers, tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'   }, label: 'Active Workflows',        value: fmt(activeWorkflows),   spark: kpiValues.progress.spark,           sparkColor: '#14b8a6' },
+    { icon: IconCheck,  tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600' }, label: 'Tasks Completed Today',   value: fmt(completedToday),    spark: kpiValues.total.spark,              sparkColor: '#8b5cf6' },
+  ]
+
+  return (
+    <AppShell>
+      <DashHeader name={firstName} role="builder" user={user} />
+      <div className="space-y-5">
+        <KpiRow values={kpiValues} />
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2">
+            <PerfCard title="Workflow Performance" series={perfSeries} totals={perfTotals}
+              days={chartDays} onDaysChange={setChartDays} loading={activityLoading} />
+          </div>
+          <ProcessRouteCard requests={allRequests} title="Active Process Route" />
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <RecentRequestsCard rows={recentRows} />
+          <BottleneckCard items={bottlenecks} />
+          <ComplianceCard score={compliance.score} breakdown={compliance.breakdown} />
+        </div>
+
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        </div>
+      </div>
+    </AppShell>
+  )
+}
+
+// ---------- employee dashboard --------------------------------------------
+
+function EmployeeDashboard({ user }) {
+  const tasks = useTasks()
+  const myId = user?._id || user?.id || null
+  const firstName = (user?.name || 'there').split(' ')[0]
+
+  const requests = useMemo(() => groupRequests(tasks, myId), [tasks, myId])
+  const myApprovals = useMemo(
+    () => tasks.filter((t) => myId && t.assignedToId === myId && (t.status === 'Pending' || t.status === 'Escalated')),
+    [tasks, myId]
+  )
+  const rejected = useMemo(() => requests.filter((r) => r.status === 'Rejected'), [requests])
+
+  const kpiValues = useMemo(() => {
+    const totalS = bucketByDay(requests, 14, (r) => r.createdAt)
+    const completedS = bucketByDay(requests.filter((r) => r.status === 'Approved'), 14, (r) => r.latestAt)
+    const progressS = bucketByDay(requests.filter((r) => r.status === 'In Review'), 14, (r) => r.latestAt)
+    const pendingS = bucketByDay(requests.filter((r) => r.status === 'Pending'), 14, (r) => r.createdAt)
+    const overdueS = bucketByDay(requests.filter((r) => r.slaBreached), 14, (r) => r.latestAt)
+    return {
+      total: { value: requests.length, delta: deltaOf(totalS), spark: totalS },
+      completed: { value: requests.filter((r) => r.status === 'Approved').length, delta: deltaOf(completedS), spark: completedS },
+      progress: { value: requests.filter((r) => r.status === 'In Review').length, delta: deltaOf(progressS), spark: progressS },
+      pending: { value: requests.filter((r) => r.status === 'Pending').length, delta: deltaOf(pendingS), spark: pendingS },
+      overdue: { value: requests.filter((r) => r.slaBreached).length, delta: deltaOf(overdueS), spark: overdueS },
+    }
+  }, [requests])
+
+  const recentRows = useMemo(() => requests.slice(0, 6).map((r) => ({
+    id: r.key,
+    taskId: r.latestTaskId,
+    name: r.title,
+    refId: r.refId,
+    requestedBy: 'You',
+    status: r.status,
+    sla: r.slaBreached ? 'Breached' : (r.status === 'Approved' || r.status === 'Rejected') ? 'Done' : (r.dueInMinutes != null && r.dueInMinutes < 24 * 60) ? 'At risk' : 'On track',
+    updatedAt: r.latestAt,
+  })), [requests])
+
+  // Bottom mini-stats for the employee.
+  const now = new Date()
+  const isThisMonth = (iso) => {
+    if (!iso) return false
+    const d = new Date(iso)
+    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
+  }
+  const approvedCount = requests.filter((r) => r.status === 'Approved').length
+  const decided = requests.filter((r) => r.status === 'Approved' || r.status === 'Rejected').length
+  const myApprovalRate = decided ? Math.round((approvedCount / decided) * 100) : 0
+  const activeCount = requests.filter((r) => r.status === 'In Review' || r.status === 'Pending').length
+  const submittedMonth = requests.filter((r) => isThisMonth(r.createdAt)).length
+
+  const miniStats = [
+    { icon: IconTarget, tint: { bg: 'bg-emerald-50', fg: 'text-emerald-600' }, label: 'My Approval Rate', value: `${myApprovalRate}%`, delta: null, spark: kpiValues.completed.spark, sparkColor: '#10b981' },
+    { icon: IconClock, tint: { bg: 'bg-sky-50', fg: 'text-sky-600' }, label: 'Active Requests', value: fmt(activeCount), delta: null, spark: kpiValues.progress.spark, sparkColor: '#0ea5e9' },
+    { icon: IconSend, tint: { bg: 'bg-violet-50', fg: 'text-violet-600' }, label: 'Submitted (mo.)', value: fmt(submittedMonth), delta: null, spark: kpiValues.total.spark, sparkColor: '#8b5cf6' },
+    { icon: IconAlert, tint: { bg: 'bg-rose-50', fg: 'text-rose-600' }, label: 'Needs Attention', value: fmt(rejected.length + myApprovals.length), delta: null, spark: kpiValues.overdue.spark, sparkColor: '#ef4444' },
+  ]
+
+  return (
+    <AppShell>
+      <DashHeader name={firstName} role="employee" user={user} />
+      <div className="space-y-5">
+        <KpiRow values={kpiValues} />
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2">
+            <RecentRequestsCard rows={recentRows} />
+          </div>
+          <ProcessRouteCard requests={requests} title="Track Status" />
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <RequestSummaryCard requests={requests} />
+          <NeedsAttentionCard rejected={rejected} approvals={myApprovals} />
+        </div>
+
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        </div>
+      </div>
+    </AppShell>
+  )
+}
+
+// ---------- inline icons --------------------------------------------------
+
+function IconInbox(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0l-2.5 5a1 1 0 01-.9.6H9.4a1 1 0 01-.9-.6L6 13m14 0h-4l-1.5 2.5h-5L8 13H4" /></svg> }
+function IconCheck(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg> }
+function IconClock(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" /></svg> }
+function IconRefresh(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v6h6M20 20v-6h-6M5 10a8 8 0 0114-4l2 2M19 14a8 8 0 01-14 4l-2-2" /></svg> }
+function IconHourglass(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 3h12M6 21h12M8 3c0 4 3 5 4 7 1-2 4-3 4-7M8 21c0-4 3-5 4-7 1 2 4 3 4 7" /></svg> }
+function IconAlert(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg> }
+function IconLayers(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg> }
+function IconTimer(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="13" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4l2 2M9 2h6" /></svg> }
+function IconTarget(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></svg> }
+function IconSend(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg> }
+function IconFlame(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2s5 4 5 9a5 5 0 01-10 0c0-1.5.5-2.5 1-3 .5 1 1.5 1.5 2 1.5-1-2 2-5 2-7.5z" /></svg> }
+
+// ---------- role-routed page ----------------------------------------------
+
+function Dashboard() {
+  const user = useUser()
+  return canViewReports(user) ? <BuilderDashboard /> : <EmployeeDashboard user={user} />
+}
+
+export default Dashboard

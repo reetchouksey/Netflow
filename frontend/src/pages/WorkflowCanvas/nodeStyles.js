@@ -1,0 +1,151 @@
+// Each node type carries a `glow` — a soft colored drop shadow plus a light
+// top-edge highlight — which, combined with the top-to-color gradient `card`
+// and a stronger colored border, gives the boxes a subtle 3D, lit appearance.
+export const NODE_STYLES = {
+  start: {
+    label: "Start",
+    chip: "bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100",
+    card: "bg-gradient-to-b from-white to-emerald-50 border-emerald-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(16,185,129,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(16,185,129,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-emerald-700",
+    subtitle: "text-emerald-700/60",
+    ring: "ring-emerald-400/60",
+  },
+  approval: {
+    label: "Approval",
+    chip: "bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100",
+    card: "bg-gradient-to-b from-white to-blue-50 border-blue-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(59,130,246,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(59,130,246,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-blue-700",
+    subtitle: "text-blue-700/60",
+    ring: "ring-blue-500/60",
+  },
+  submit: {
+    label: "Submit",
+    chip: "bg-teal-50 text-teal-600 border-teal-200 hover:bg-teal-100",
+    card: "bg-gradient-to-b from-white to-teal-50 border-teal-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(20,184,166,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(20,184,166,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-teal-700",
+    subtitle: "text-teal-700/60",
+    ring: "ring-teal-500/60",
+  },
+  review: {
+    label: "Review",
+    chip: "bg-sky-50 text-sky-600 border-sky-200 hover:bg-sky-100",
+    card: "bg-gradient-to-b from-white to-sky-50 border-sky-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(14,165,233,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(14,165,233,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-sky-700",
+    subtitle: "text-sky-700/60",
+    ring: "ring-sky-500/60",
+  },
+  condition: {
+    label: "Condition",
+    chip: "bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100",
+    card: "bg-gradient-to-b from-white to-amber-50 border-amber-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(245,158,11,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(245,158,11,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-amber-700",
+    subtitle: "text-amber-700/60",
+    ring: "ring-amber-500/60",
+  },
+  notify: {
+    label: "Notify",
+    chip: "bg-violet-50 text-violet-600 border-violet-200 hover:bg-violet-100",
+    card: "bg-gradient-to-b from-white to-violet-50 border-violet-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(139,92,246,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(139,92,246,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-violet-700",
+    subtitle: "text-violet-700/60",
+    ring: "ring-violet-500/60",
+  },
+  timer: {
+    label: "Timer",
+    chip: "bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100",
+    card: "bg-gradient-to-b from-white to-slate-50 border-slate-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(100,116,139,0.45),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(100,116,139,0.5),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-gray-700",
+    subtitle: "text-gray-400",
+    ring: "ring-gray-400/60",
+  },
+  end: {
+    label: "End",
+    chip: "bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100",
+    card: "bg-gradient-to-b from-white to-rose-50 border-rose-300",
+    glow: "shadow-[0_5px_16px_-6px_rgba(244,63,94,0.55),inset_0_1px_0_0_rgba(255,255,255,0.9)]",
+    glowHover: "hover:shadow-[0_10px_22px_-6px_rgba(244,63,94,0.6),inset_0_1px_0_0_rgba(255,255,255,0.95)]",
+    title: "text-rose-700",
+    subtitle: "text-rose-700/60",
+    ring: "ring-rose-500/60",
+  },
+};
+
+export const NODE_TYPE_ORDER = [
+  "start",
+  "approval",
+  "submit",
+  "review",
+  "condition",
+  "notify",
+  "timer",
+  "end",
+];
+
+export const NODE_DEFAULTS = {
+  start: { title: "Start", subtitle: "Trigger" },
+  approval: {
+    title: "Approval",
+    subtitle: "Approval node",
+    approverRole: "direct_manager",
+    approverId: null,
+    slaValue: 24,
+    slaUnit: "Hours",
+    onBreach: "Escalate to admin",
+    sequential: false,
+    requireSignature: false,
+  },
+  submit: {
+    title: "Submit",
+    subtitle: "Fill & submit",
+    approverRole: "direct_manager",
+    approverId: null,
+    instructions: "",
+    formFields: [],
+    slaValue: 24,
+    slaUnit: "Hours",
+  },
+  review: {
+    title: "Review",
+    subtitle: "Review & forward",
+    approverRole: "direct_manager",
+    approverId: null,
+    instructions: "",
+    slaValue: 24,
+    slaUnit: "Hours",
+  },
+  condition: {
+    title: "Decision",
+    subtitle: "Branch logic",
+    branches: ["Yes", "No"],
+  },
+  notify: {
+    title: "Notify",
+    subtitle: "Send notification",
+    channels: ["Email"],
+  },
+  timer: {
+    title: "Wait",
+    subtitle: "Delay",
+    waitValue: 1,
+    waitUnit: "Hours",
+  },
+  end: { title: "End", subtitle: "Finish", generatePdf: false },
+};
+
+let _nextId = 1;
+export const createNodeId = () =>
+  `n${Date.now().toString(36)}${(_nextId++).toString(36)}`;

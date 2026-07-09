@@ -1,0 +1,279 @@
+import React, { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import AppShell from '../components/AppShell'
+import { useWorkflows, workflowsStore, WORKFLOW_CATEGORIES } from '../lib/workflowsStore'
+import { useUser } from '../utils/auth'
+import { canCreateWorkflow, canEditWorkflow } from '../utils/permissions'
+import {
+  Button,
+  StatusBadge,
+  Table,
+  Select,
+  SearchInput,
+  Card,
+  EmptyState,
+  ConfirmModal,
+} from '../components/ui'
+import { IconPlus, IconEdit, IconTrash, IconWorkflows } from '../components/icons'
+
+const categoryStyles = {
+  HR: 'bg-pink-50 text-pink-700 ring-pink-600/10',
+  Finance: 'bg-amber-50 text-amber-700 ring-amber-600/10',
+  Procurement: 'bg-blue-50 text-blue-700 ring-blue-600/10',
+  IT: 'bg-indigo-50 text-indigo-700 ring-indigo-600/10',
+  Operations: 'bg-emerald-50 text-emerald-700 ring-emerald-600/10',
+  Marketing: 'bg-purple-50 text-purple-700 ring-purple-600/10',
+  Sales: 'bg-rose-50 text-rose-700 ring-rose-600/10',
+  Legal: 'bg-slate-100 text-slate-700 ring-slate-600/10',
+}
+
+const formatDate = (iso) => {
+  try {
+    return new Date(iso).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+  } catch {
+    return ''
+  }
+}
+
+function Workflows() {
+  const navigate = useNavigate()
+  const workflows = useWorkflows()
+  const me = useUser()
+  const canCreate = canCreateWorkflow(me)
+  const canEdit = canEditWorkflow(me)
+  const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('All categories')
+  const [statusFilter, setStatusFilter] = useState('All status')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+
+  const filtered = useMemo(() => {
+    return workflows.filter((w) => {
+      const matchesSearch =
+        !search.trim() ||
+        w.name.toLowerCase().includes(search.toLowerCase()) ||
+        (w.description || '').toLowerCase().includes(search.toLowerCase())
+      const matchesCat = categoryFilter === 'All categories' || w.category === categoryFilter
+      const matchesStatus = statusFilter === 'All status' || w.status === statusFilter
+      return matchesSearch && matchesCat && matchesStatus
+    })
+  }, [workflows, search, categoryFilter, statusFilter])
+
+  // Status counts drive the segmented tabs (All / Active / Drafts / Paused).
+  const counts = useMemo(() => ({
+    all: workflows.length,
+    active: workflows.filter((w) => w.status === 'Active').length,
+    draft: workflows.filter((w) => w.status === 'Draft').length,
+    paused: workflows.filter((w) => w.status === 'Paused').length,
+  }), [workflows])
+
+  const statusTabs = useMemo(() => [
+    { key: 'All status', label: 'All', count: counts.all },
+    { key: 'Active', label: 'Active', count: counts.active },
+    { key: 'Draft', label: 'Drafts', count: counts.draft },
+    ...(counts.paused > 0 ? [{ key: 'Paused', label: 'Paused', count: counts.paused }] : []),
+  ], [counts])
+
+  const confirmDelete = () => {
+    const w = deleteTarget
+    setDeleteTarget(null)
+    if (!w) return
+    workflowsStore.remove(w.id)
+  }
+
+  // Double-click a row to open the workflow full-page in the builder.
+  const openWorkflow = (w) => {
+    if (canEdit) navigate(`/workflows/${w.id}/edit`)
+  }
+
+  const subtitle = `${workflows.length} total · ${workflows.filter((w) => w.status === 'Active').length} active`
+  const actions = canCreate ? (
+    <Button icon={IconPlus} onClick={() => navigate('/workflows/new')}>
+      New workflow
+    </Button>
+  ) : null
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Workflow',
+      render: (w) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-gray-900">{w.name}</p>
+          {w.description && <p className="text-xs text-gray-500 mt-0.5">{w.description}</p>}
+        </div>
+      ),
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      render: (w) => (
+        <span
+          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 ring-inset ${
+            categoryStyles[w.category] || 'bg-gray-100 text-gray-600 ring-gray-500/10'
+          }`}
+        >
+          {w.category}
+        </span>
+      ),
+    },
+    { key: 'steps', label: 'Steps', render: (w) => w.steps },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (w) =>
+        canCreate ? (
+          <button
+            type="button"
+            onClick={() => workflowsStore.toggleStatus(w.id)}
+            title="Toggle status"
+            className="cursor-pointer transition-transform active:scale-95"
+          >
+            <StatusBadge status={w.status} />
+          </button>
+        ) : (
+          <StatusBadge status={w.status} />
+        ),
+    },
+    {
+      key: 'created',
+      label: 'Created',
+      cellClassName: 'whitespace-nowrap text-xs text-gray-500',
+      render: (w) => formatDate(w.createdAt),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (w) => (
+        <div className="flex items-center gap-1.5">
+          {canEdit && (
+            <Button
+              size="xs"
+              variant={w.status === 'Draft' ? 'primary' : 'secondary'}
+              icon={IconEdit}
+              onClick={() => navigate(`/workflows/${w.id}/edit`)}
+              title={w.status === 'Draft' ? 'Continue editing draft' : 'Edit workflow'}
+            >
+              {w.status === 'Draft' ? 'Continue' : 'Edit'}
+            </Button>
+          )}
+          {canCreate && (
+            <Button
+              size="xs"
+              variant="dangerGhost"
+              icon={IconTrash}
+              onClick={() => setDeleteTarget(w)}
+              title="Delete workflow permanently"
+              aria-label="Delete workflow permanently"
+            />
+          )}
+          {!canEdit && !canCreate && <span className="text-xs text-gray-300">—</span>}
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <AppShell title="Workflows" subtitle={subtitle} actions={actions}>
+      <div className="flex flex-col gap-3 mb-4 animate-fade-in">
+        {/* Status sections — All / Active / Drafts / Paused */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-gray-100 border border-gray-200 self-start flex-wrap">
+          {statusTabs.map((t) => {
+            const active = statusFilter === t.key
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setStatusFilter(t.key)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                  active ? 'bg-white text-indigo-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                {t.label}
+                <span
+                  className={`min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    active ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-200 text-gray-500'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex flex-col md:flex-row gap-3 md:items-center">
+          <SearchInput
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search workflows..."
+            className="flex-1 max-w-xs"
+          />
+          <div className="w-full md:w-44">
+            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <option>All categories</option>
+              {WORKFLOW_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <Card className="animate-fade-in">
+          <EmptyState
+            icon={IconWorkflows}
+            title={
+              statusFilter === 'Draft' && counts.draft === 0
+                ? 'No drafts yet'
+                : workflows.length === 0
+                  ? 'No workflows yet'
+                  : 'No matching workflows'
+            }
+            message={
+              statusFilter === 'Draft' && counts.draft === 0
+                ? 'Workflows you save as draft will appear here so you can finish them later.'
+                : workflows.length === 0
+                  ? canCreate
+                    ? 'No workflows yet. Create your first one to get started.'
+                    : 'No workflows have been published yet. Ask an Admin or Manager to create one.'
+                  : 'No workflows match your filters.'
+            }
+            action={
+              workflows.length === 0 && canCreate ? (
+                <Button icon={IconPlus} onClick={() => navigate('/workflows/new')}>
+                  Create workflow
+                </Button>
+              ) : null
+            }
+          />
+        </Card>
+      ) : (
+        <Table
+          columns={columns}
+          rows={filtered}
+          rowKey={(w) => w.id}
+          onRowDoubleClick={canEdit ? openWorkflow : undefined}
+          className="animate-fade-in"
+        />
+      )}
+
+      <ConfirmModal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Delete workflow"
+        message="Permanently delete this workflow and its runs and tasks? This cannot be undone."
+        confirmLabel="Delete workflow"
+        danger
+      />
+    </AppShell>
+  )
+}
+
+export default Workflows
