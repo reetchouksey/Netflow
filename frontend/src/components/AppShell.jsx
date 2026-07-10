@@ -12,10 +12,12 @@ import { useForms } from '../lib/formsStore'
 import { useWorkflows } from '../lib/workflowsStore'
 import { useUnreadCount } from '../lib/notificationsStore'
 import { canCreateWorkflow } from '../utils/permissions'
+import { isEmployee } from '../config/rbac'
 import { getNavigation } from '../config/navigation'
 import { usePermissions } from '../hooks/usePermissions'
 import { IconChevronLeft, IconChevronDown, IconSearch, IconPlus, IconBell, IconLogout, IconUser, IconMenu, IconClose } from './icons'
 import { Toaster } from './ui'
+import NewRequestModal from './NewRequestModal'
 import AssistantWidget from './AssistantWidget'
 
 // ---------- brand mark ----------------------------------------------------
@@ -342,13 +344,15 @@ function GlobalSearch({ user }) {
 
 // ---------- top bar ------------------------------------------------------
 
-function TopBar({ user, unreadCount, onOpenMenu }) {
+function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
   const navigate = useNavigate()
   const displayName = user?.name || 'Guest'
   const roleLabel = user?.role?.name
     ? (ROLE_LABELS[user.role.name] || user.role.name)
     : 'Member'
-  const builder = canCreateWorkflow(user)
+  // "New Request" is an employee affordance — managers/admins raise requests
+  // from the Forms page and have their own Create Workflow entry points.
+  const showNewRequest = isEmployee(user)
 
   return (
     <header className="h-16 bg-white/90 backdrop-blur border-b border-gray-200 px-4 sm:px-6 flex items-center gap-3 sm:gap-4 sticky top-0 z-20">
@@ -368,13 +372,27 @@ function TopBar({ user, unreadCount, onOpenMenu }) {
       <GlobalSearch user={user} />
 
       <div className="flex items-center gap-2 sm:gap-3 ml-auto">
-        <Link
-          to={builder ? '/workflows/new' : '/forms'}
-          className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition active:scale-[0.98]"
-        >
-          <IconPlus className="w-4 h-4" strokeWidth={2.4} />
-          New Request
-        </Link>
+        {showNewRequest && (
+          <>
+            <button
+              type="button"
+              onClick={onNewRequest}
+              className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition active:scale-[0.98]"
+            >
+              <IconPlus className="w-4 h-4" strokeWidth={2.4} />
+              New Request
+            </button>
+            {/* Mobile: compact + button so phones can raise requests too */}
+            <button
+              type="button"
+              onClick={onNewRequest}
+              aria-label="New request"
+              className="sm:hidden w-9 h-9 rounded-lg flex items-center justify-center bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/20 transition active:scale-95"
+            >
+              <IconPlus className="w-4 h-4" strokeWidth={2.4} />
+            </button>
+          </>
+        )}
 
         <button
           type="button"
@@ -474,6 +492,7 @@ export default function AppShell({
   const tasks = useTasks()
   const unreadCount = useUnreadCount()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [newRequestOpen, setNewRequestOpen] = useState(false)
 
   const pendingCount = useMemo(
     () => tasks.filter(
@@ -495,7 +514,12 @@ export default function AppShell({
       <MobileSidebar user={user} badges={badges} open={mobileOpen} onClose={() => setMobileOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <TopBar user={user} unreadCount={unreadCount} onOpenMenu={() => setMobileOpen(true)} />
+        <TopBar
+          user={user}
+          unreadCount={unreadCount}
+          onOpenMenu={() => setMobileOpen(true)}
+          onNewRequest={() => setNewRequestOpen(true)}
+        />
 
         <main className={mainClass}>
           {hasTitleRow && (
@@ -529,6 +553,10 @@ export default function AppShell({
           {children}
         </main>
       </div>
+
+      {/* New Request picker — rendered at the shell root (not inside the
+          header, whose backdrop-filter would trap the fixed overlay). */}
+      <NewRequestModal open={newRequestOpen} onClose={() => setNewRequestOpen(false)} />
 
       {/* Floating AI assistant — hidden automatically when no LLM is configured */}
       <AssistantWidget />

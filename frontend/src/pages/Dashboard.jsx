@@ -295,7 +295,7 @@ const RANGE_OPTIONS = [
   { label: 'Last 90 days', days: 90 },
 ]
 
-function PerfCard({ title, series, totals, days, onDaysChange, loading }) {
+function PerfCard({ title, series, totals, days, onDaysChange, granularity, onGranularityChange, loading }) {
   const selected = RANGE_OPTIONS.find((o) => o.days === days)?.label ?? 'Last 7 days'
   const fmtHours = (h) => {
     if (h == null) return null
@@ -328,9 +328,14 @@ function PerfCard({ title, series, totals, days, onDaysChange, loading }) {
           >
             {RANGE_OPTIONS.map((o) => <option key={o.days}>{o.label}</option>)}
           </select>
-          <select disabled value="Daily"
-            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none">
+          <select
+            value={granularity}
+            onChange={(e) => onGranularityChange?.(e.target.value)}
+            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+            aria-label="Chart granularity"
+          >
             <option>Daily</option>
+            <option>Weekly</option>
           </select>
         </div>
       </div>
@@ -809,11 +814,15 @@ function DashHeader({ name, role, user }) {
         </div>
         <p className="text-sm text-gray-500 mt-0.5">{scopeText}</p>
       </div>
-      <Link to={role === 'builder' ? '/workflows/new' : '/forms'}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition self-start">
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-        {role === 'builder' ? 'Create Workflow' : 'New Request'}
-      </Link>
+      {/* Employees use the single "New Request" button in the top bar (opens
+          the request picker); only builders get an in-page action here. */}
+      {role === 'builder' && (
+        <Link to="/workflows/new"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition self-start">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+          Create Workflow
+        </Link>
+      )}
     </div>
   )
 }
@@ -825,6 +834,7 @@ function BuilderDashboard() {
   const workflows = useWorkflows()
   const tasks = useTasks()
   const [chartDays, setChartDays] = useState(30)
+  const [chartGranularity, setChartGranularity] = useState('Daily')
 
   const [summary, setSummary] = useState(null)
   const [approvalDist, setApprovalDist] = useState([])
@@ -851,17 +861,38 @@ function BuilderDashboard() {
 
   const firstName = (user?.name || 'there').split(' ')[0]
 
-  // Performance chart series (bars = started/completed, line = avg completion time).
-  const perfSeries = useMemo(() => activityRaw.map((row) => {
-    const started = (row.completed ?? 0) + (row.inProgress ?? 0) + (row.onHold ?? 0) + (row.failed ?? 0)
-    return {
-      label: new Date(`${row.isoDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-      completed: row.completed ?? 0,
-      started,
-      failed: row.failed ?? 0,
-      avgCompletionHours: row.avgCompletionHours ?? null,
+  // Performance chart series (bars = started/completed, line = avg completion
+  // time). Daily = one bar-pair per day; Weekly = 7-day buckets (counts summed,
+  // avg completion time averaged over the days that have one).
+  const perfSeries = useMemo(() => {
+    const daily = activityRaw.map((row) => {
+      const started = (row.completed ?? 0) + (row.inProgress ?? 0) + (row.onHold ?? 0) + (row.failed ?? 0)
+      return {
+        label: new Date(`${row.isoDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+        completed: row.completed ?? 0,
+        started,
+        failed: row.failed ?? 0,
+        avgCompletionHours: row.avgCompletionHours ?? null,
+      }
+    })
+    if (chartGranularity !== 'Weekly') return daily
+
+    const weeks = []
+    for (let i = 0; i < daily.length; i += 7) {
+      const chunk = daily.slice(i, i + 7)
+      const timed = chunk.filter((d) => d.avgCompletionHours != null)
+      weeks.push({
+        label: `Wk of ${chunk[0].label}`,
+        completed: chunk.reduce((a, d) => a + d.completed, 0),
+        started: chunk.reduce((a, d) => a + d.started, 0),
+        failed: chunk.reduce((a, d) => a + d.failed, 0),
+        avgCompletionHours: timed.length
+          ? timed.reduce((a, d) => a + d.avgCompletionHours, 0) / timed.length
+          : null,
+      })
     }
-  }), [activityRaw])
+    return weeks
+  }, [activityRaw, chartGranularity])
 
   const perfTotals = useMemo(() => {
     const totals = perfSeries.reduce((a, r) => ({
@@ -1013,7 +1044,9 @@ function BuilderDashboard() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           <div className="xl:col-span-2">
             <PerfCard title="Workflow Performance" series={perfSeries} totals={perfTotals}
-              days={chartDays} onDaysChange={setChartDays} loading={activityLoading} />
+              days={chartDays} onDaysChange={setChartDays}
+              granularity={chartGranularity} onGranularityChange={setChartGranularity}
+              loading={activityLoading} />
           </div>
           <ProcessRouteCard requests={allRequests} title="Active Process Route" />
         </div>
