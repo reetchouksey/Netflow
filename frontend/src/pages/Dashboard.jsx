@@ -95,9 +95,12 @@ function DeltaBadge({ delta }) {
   )
 }
 
-function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor }) {
+function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor, cardBg }) {
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+    <div
+      className="border border-gray-100 rounded-2xl p-5 shadow-sm"
+      style={cardBg ? { backgroundColor: cardBg } : undefined}
+    >
       <div className="flex items-start justify-between">
         <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${tint.bg}`}>
           <Icon className={`w-5 h-5 ${tint.fg}`} />
@@ -115,11 +118,11 @@ function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor }) {
 // (supplied per-role) differ. Colors match the design mockup: violet, teal,
 // pink, orange, red.
 const KPI_DEFS = [
-  { key: 'total',     label: 'Total Requests',   icon: IconInbox,     tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600'  }, sparkColor: '#8b5cf6' },
-  { key: 'completed', label: 'Completed',        icon: IconCheck,     tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'    }, sparkColor: '#14b8a6' },
-  { key: 'progress',  label: 'In Progress',      icon: IconRefresh,   tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'    }, sparkColor: '#ec4899' },
-  { key: 'pending',   label: 'Pending Approval', icon: IconHourglass, tint: { bg: 'bg-orange-100/70', fg: 'text-orange-500'  }, sparkColor: '#f97316' },
-  { key: 'overdue',   label: 'Overdue',          icon: IconAlert,     tint: { bg: 'bg-rose-100/70',   fg: 'text-rose-600'    }, sparkColor: '#ef4444' },
+  { key: 'total',     label: 'Total Requests',   icon: IconInbox,     tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600'  }, sparkColor: '#8b5cf6', cardBg: '#F5F3FF' },
+  { key: 'completed', label: 'Completed',        icon: IconCheck,     tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'    }, sparkColor: '#14b8a6', cardBg: '#ECFDF5' },
+  { key: 'progress',  label: 'In Progress',      icon: IconRefresh,   tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'    }, sparkColor: '#ec4899', cardBg: '#FDF2F8' },
+  { key: 'pending',   label: 'Pending Approval', icon: IconHourglass, tint: { bg: 'bg-orange-100/70', fg: 'text-orange-500'  }, sparkColor: '#f97316', cardBg: '#FFF7ED' },
+  { key: 'overdue',   label: 'Overdue',          icon: IconAlert,     tint: { bg: 'bg-rose-100/70',   fg: 'text-rose-600'    }, sparkColor: '#ef4444', cardBg: '#FFF1F2' },
 ]
 
 function KpiRow({ values }) {
@@ -133,6 +136,7 @@ function KpiRow({ values }) {
             icon={d.icon}
             tint={d.tint}
             sparkColor={d.sparkColor}
+            cardBg={d.cardBg}
             label={d.label}
             value={v.value ?? 0}
             delta={v.delta ?? null}
