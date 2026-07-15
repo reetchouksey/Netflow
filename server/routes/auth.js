@@ -79,7 +79,9 @@ router.post('/login', async (req, res, next) => {
       return sendError(res, 'email and password are required', 'MISSING_CREDENTIALS', 400)
     }
 
-    const user = await User.findOne({ email: String(email).toLowerCase().trim() }).populate('role')
+    const normalisedEmail = String(email).toLowerCase().trim()
+    const user = await User.findOne({ email: normalisedEmail }).populate('role')
+    console.log('[login] attempt:', normalisedEmail, '| db:', User.db?.name, '| userFound:', !!user)
     if (!user) {
       return sendError(res, 'Invalid email or password', 'INVALID_CREDENTIALS', 401)
     }
@@ -88,6 +90,7 @@ router.post('/login', async (req, res, next) => {
     }
 
     const ok = await user.comparePassword(password)
+    console.log('[login] passwordMatch:', ok, 'for', normalisedEmail)
     if (!ok) {
       return sendError(res, 'Invalid email or password', 'INVALID_CREDENTIALS', 401)
     }

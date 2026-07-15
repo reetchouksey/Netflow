@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import NewFormModal from '../components/NewFormModal'
@@ -15,8 +15,11 @@ import {
   Card,
   EmptyState,
   ConfirmModal,
+  Pagination,
 } from '../components/ui'
 import { IconPlus, IconEdit, IconTrash, IconForms, IconExternal } from '../components/icons'
+
+const PER_PAGE = 10
 
 const categoryStyles = {
   'Company-wide': 'bg-sky-50 text-sky-700 ring-sky-600/10',
@@ -111,6 +114,12 @@ function Forms() {
       return matchesSearch && matchesCat && matchesStatus
     })
   }, [forms, search, categoryFilter, statusFilter])
+
+  // Client-side pagination (data is already fully loaded in the store).
+  const [page, setPage] = useState(1)
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to page 1 when the filtered set changes
+  useEffect(() => { setPage(1) }, [search, categoryFilter, statusFilter])
+  const pageItems = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
 
   const published = forms.filter((f) => f.status === 'Published').length
   const totalSubmissions = forms.reduce((sum, f) => sum + (f.submissions || 0), 0)
@@ -296,7 +305,10 @@ function Forms() {
           />
         </Card>
       ) : (
-        <Table columns={columns} rows={filtered} rowKey={(f) => f.id} className="animate-fade-in" />
+        <>
+          <Table columns={columns} rows={pageItems} rowKey={(f) => f.id} className="animate-fade-in" />
+          <Pagination totalItems={filtered.length} itemsPerPage={PER_PAGE} currentPage={page} onPageChange={setPage} />
+        </>
       )}
 
       <NewFormModal open={newOpen} onClose={() => setNewOpen(false)} />

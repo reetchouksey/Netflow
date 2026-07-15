@@ -18,12 +18,14 @@ import {
   IconRouting,
 } from '../components/icons'
 
+// Each item carries a `color` (a hex) so its active state adopts that page's
+// theme color dynamically — icon, label, tinted background, glowing left pill.
 const NAV_SECTIONS = [
   {
     key: 'workspace',
     label: 'Workspace',
     items: [
-      { key: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: IconDashboard, permission: PERMISSIONS.VIEW_DASHBOARD },
+      { key: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: IconDashboard, permission: PERMISSIONS.VIEW_DASHBOARD, color: '#6D5DF6' },
       {
         key: 'tasks',
         label: 'Requests',
@@ -32,33 +34,34 @@ const NAV_SECTIONS = [
         permission: PERMISSIONS.VIEW_TASKS,
         labelFor: (u) => (isApprover(u) ? 'Tasks & Approvals' : 'My Requests'),
         badge: 'pendingTasks',
+        color: '#3B82F6',
       },
-      { key: 'forms', label: 'Forms', to: '/forms', icon: IconForms, permission: PERMISSIONS.VIEW_FORMS },
-      { key: 'alerts', label: 'Notifications', to: '/notifications', icon: IconBell, permission: PERMISSIONS.VIEW_NOTIFICATIONS, badge: 'unread' },
+      { key: 'forms', label: 'Forms', to: '/forms', icon: IconForms, permission: PERMISSIONS.VIEW_FORMS, color: '#FFB547' },
+      { key: 'alerts', label: 'Notifications', to: '/notifications', icon: IconBell, permission: PERMISSIONS.VIEW_NOTIFICATIONS, badge: 'unread', color: '#F59E0B' },
     ],
   },
   {
     key: 'manage',
     label: 'Manage',
     items: [
-      { key: 'workflows', label: 'Workflows', to: '/workflows', icon: IconWorkflows, permission: PERMISSIONS.VIEW_WORKFLOWS },
-      { key: 'analytics', label: 'Analytics', to: '/analytics', icon: IconAnalytics, permission: PERMISSIONS.VIEW_ANALYTICS },
-      { key: 'routing', label: 'Approval Routing', to: '/approval-routing', icon: IconRouting, permission: PERMISSIONS.VIEW_APPROVAL_ROUTING },
+      { key: 'workflows', label: 'Workflows', to: '/workflows', icon: IconWorkflows, permission: PERMISSIONS.VIEW_WORKFLOWS, color: '#6366F1' },
+      { key: 'analytics', label: 'Analytics', to: '/analytics', icon: IconAnalytics, permission: PERMISSIONS.VIEW_ANALYTICS, color: '#58D5F7' },
+      { key: 'routing', label: 'Approval Routing', to: '/approval-routing', icon: IconRouting, permission: PERMISSIONS.VIEW_APPROVAL_ROUTING, color: '#10B981' },
     ],
   },
   {
     key: 'admin',
     label: 'Administration',
     items: [
-      { key: 'admin', label: 'User Management', to: '/admin', icon: IconUsers, permission: PERMISSIONS.MANAGE_USERS },
-      { key: 'audit', label: 'Audit Logs', to: '/audit-log', icon: IconAudit, permission: PERMISSIONS.VIEW_AUDIT_LOGS },
+      { key: 'admin', label: 'User Management', to: '/admin', icon: IconUsers, permission: PERMISSIONS.MANAGE_USERS, color: '#FF6B9D' },
+      { key: 'audit', label: 'Audit Logs', to: '/audit-log', icon: IconAudit, permission: PERMISSIONS.VIEW_AUDIT_LOGS, color: '#3B82F6' },
     ],
   },
   {
     key: 'account',
     label: 'Account',
     items: [
-      { key: 'profile', label: 'Profile & Settings', to: '/profile', icon: IconUser, permission: PERMISSIONS.VIEW_PROFILE },
+      { key: 'profile', label: 'Profile & Settings', to: '/profile', icon: IconUser, permission: PERMISSIONS.VIEW_PROFILE, color: '#6D5DF6' },
     ],
   },
 ]

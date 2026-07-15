@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { api } from '../utils/api'
-import { useUser, DEPARTMENTS, initials } from '../utils/auth'
+import { useUser, DEPARTMENTS } from '../utils/auth'
 import { canManageUsers } from '../utils/permissions'
 import {
   Button,
@@ -20,10 +20,13 @@ import {
   Modal,
   ConfirmModal,
   Table,
+  Pagination,
   EmptyState,
   SkeletonRows,
   SkeletonCards,
 } from '../components/ui'
+
+const PER_PAGE = 10
 import {
   IconPlus,
   IconUsers,
@@ -34,35 +37,8 @@ import {
   IconClose,
   IconAlert,
   IconUser,
+  IconEye,
 } from '../components/icons'
-
-// ---------- avatars -------------------------------------------------------
-
-const AVATAR_GRADIENTS = [
-  'from-pink-500 to-rose-600',
-  'from-blue-500 to-indigo-600',
-  'from-amber-500 to-orange-600',
-  'from-emerald-500 to-teal-600',
-  'from-purple-500 to-fuchsia-600',
-  'from-indigo-500 to-violet-600',
-  'from-rose-500 to-pink-600',
-]
-const avatarGradientFor = (name) => {
-  if (!name) return AVATAR_GRADIENTS[0]
-  let hash = 0
-  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) >>> 0
-  return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length]
-}
-
-function Avatar({ name }) {
-  return (
-    <div
-      className={`w-9 h-9 rounded-full bg-gradient-to-br ${avatarGradientFor(name)} text-white flex items-center justify-center text-xs font-semibold shrink-0 shadow-sm`}
-    >
-      {initials(name)}
-    </div>
-  )
-}
 
 // ---------- role helpers --------------------------------------------------
 
@@ -524,6 +500,54 @@ function EditUserDialog({ user, roles, managers, hrPeople, isSelf, onClose, onSa
   )
 }
 
+// ---------- view-user dialog (read-only) --------------------------------
+
+function Detail({ label, value, children, mono = false }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider">{label}</dt>
+      <dd className={`mt-0.5 text-sm text-gray-800 dark:text-slate-100 ${mono ? 'font-mono text-xs break-all' : 'break-words'}`}>
+        {children ?? value}
+      </dd>
+    </div>
+  )
+}
+
+function ViewUserDialog({ user, onClose }) {
+  const joined = formatLastLogin(user.createdAt)
+  const lastLogin = formatLastLogin(user.lastLogin)
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="md"
+      title={
+        <span className="flex items-center gap-2 flex-wrap">
+          <span>{user.name}</span>
+          {user.role?.name && <Badge tone={roleTone(user.role.name)}>{user.role.name}</Badge>}
+        </span>
+      }
+      subtitle={user.email}
+      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}
+    >
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+        <Detail label="Full name" value={user.name} />
+        <Detail label="Email address" value={user.email} />
+        <Detail label="Role" value={user.role?.name || '—'} />
+        <Detail label="Department" value={user.department || '—'} />
+        <Detail label="Status">
+          <StatusBadge status={user.isActive ? 'Active' : 'Deactivated'} />
+        </Detail>
+        <Detail label="Last login">
+          {lastLogin || <span className="text-gray-400 dark:text-slate-500">Never</span>}
+        </Detail>
+        {joined && <Detail label="Date joined" value={joined} />}
+        {user._id && <Detail label="User ID" value={user._id} mono />}
+      </dl>
+    </Modal>
+  )
+}
+
 // ---------- page --------------------------------------------------------
 
 function AdminPanel() {
@@ -538,6 +562,7 @@ function AdminPanel() {
   const [roleFilter, setRoleFilter] = useState('All roles')
   const [deptFilter, setDeptFilter] = useState('All departments')
   const [createOpen, setCreateOpen] = useState(false)
+  const [viewUser, setViewUser] = useState(null)
   const [editUser, setEditUser] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [busy, setBusy] = useState({}) // { [userId]: 'role' | 'department' | 'deactivate' | 'delete' }
@@ -673,6 +698,12 @@ function AdminPanel() {
     })
   }, [users, search, roleFilter, deptFilter])
 
+  // Client-side pagination (all users are fetched up front).
+  const [page, setPage] = useState(1)
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to page 1 when the filtered set changes
+  useEffect(() => { setPage(1) }, [search, roleFilter, deptFilter])
+  const pageUsers = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
+
   // Display-only summary numbers, derived from the already-fetched list.
   const stats = useMemo(() => {
     const active = users.filter((u) => u.isActive !== false).length
@@ -722,19 +753,13 @@ function AdminPanel() {
       render: (u) => {
         const isMe = u._id === me._id
         return (
-          <div className="flex items-center gap-3">
-            <Avatar name={u.name} />
-            <div className="leading-tight min-w-0">
-              <p className="font-medium text-gray-900 flex items-center gap-1.5 flex-wrap">
-                <span className="truncate">{u.name}</span>
-                {isMe && <Badge tone="brand">You</Badge>}
-                {u.isProtected && (
-                  <span title="Protected system account"><Badge tone="amber">Locked</Badge></span>
-                )}
-              </p>
-              <p className="text-xs text-gray-500 truncate">{u.email}</p>
-            </div>
-          </div>
+          <p className="font-medium text-gray-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap min-w-0">
+            <span className="truncate">{u.name}</span>
+            {isMe && <Badge tone="brand">You</Badge>}
+            {u.isProtected && (
+              <span title="Protected system account"><Badge tone="amber">Locked</Badge></span>
+            )}
+          </p>
         )
       },
     },
@@ -776,6 +801,14 @@ function AdminPanel() {
         const userBusy = busy[u._id]
         return (
           <div className="flex items-center justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="xs"
+              icon={IconEye}
+              onClick={() => setViewUser(u)}
+              title="View user details"
+              aria-label={`View ${u.name} details`}
+            />
             <Button
               variant="ghost"
               size="xs"
@@ -914,9 +947,10 @@ function AdminPanel() {
       {loading ? (
         <SkeletonRows rows={6} />
       ) : (
+        <>
         <Table
           columns={columns}
-          rows={filtered}
+          rows={pageUsers}
           rowKey={(u) => u._id}
           empty={
             users.length === 0 ? (
@@ -944,6 +978,8 @@ function AdminPanel() {
             )
           }
         />
+        <Pagination totalItems={filtered.length} itemsPerPage={PER_PAGE} currentPage={page} onPageChange={setPage} />
+        </>
       )}
 
       {createOpen && (
@@ -954,6 +990,10 @@ function AdminPanel() {
           onClose={() => setCreateOpen(false)}
           onCreated={handleCreated}
         />
+      )}
+
+      {viewUser && (
+        <ViewUserDialog user={viewUser} onClose={() => setViewUser(null)} />
       )}
 
       {editUser && (

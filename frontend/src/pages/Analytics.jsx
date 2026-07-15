@@ -1,6 +1,6 @@
 // M3 - Phase 2 - Analytics.jsx - Live from /api/analytics/*
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { api } from '../utils/api'
 import * as XLSX from 'xlsx'
@@ -21,28 +21,78 @@ const RANGES = [
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-// Gradient fills for horizontal bars — richer than flat colors.
-const BAR_GRADIENTS = [
-  'from-indigo-500 to-violet-500',
-  'from-blue-500 to-cyan-400',
-  'from-emerald-500 to-teal-400',
-  'from-amber-500 to-orange-400',
-  'from-fuchsia-500 to-pink-500',
-  'from-sky-500 to-indigo-500',
-  'from-rose-500 to-red-400',
-  'from-purple-500 to-indigo-500'
-]
+// Restrained palette: a single primary (brand purple) + a neutral gray for
+// non-semantic bars, plus the four fixed semantic colors reserved for
+// status meaning. No per-category "rainbow".
+const PRIMARY = '#6d5df6'          // brand-500
+const PRIMARY_BAR = 'bg-brand-500' // department / completion bars
+const WARN_BAR = 'bg-amber-500'    // flags a department below the approval threshold
 
+// Semantic outcome colors — muted versions matching the status pills used
+// elsewhere (green/red/amber/gray). No colors beyond these four.
 const OUTCOME_COLOURS = {
   approved:  '#22c55e',
   rejected:  '#ef4444',
-  escalated: '#f97316',
+  escalated: '#f59e0b',
   pending:   '#94a3b8',
-  completed: '#0ea5e9'
+  completed: '#94a3b8'
 }
 
 // Stable, sensible ordering for the outcome donut + legend.
 const STATUS_ORDER = { approved: 0, completed: 1, pending: 2, escalated: 3, rejected: 4 }
+
+// Below this approval rate, a department bar is flagged amber for attention.
+const APPROVAL_THRESHOLD = 70
+
+// ---------- shared tile helpers (mirror the main Dashboard tile) ----------
+
+// Percent change of the most recent half of a series vs the prior half.
+function deltaOf(series) {
+  if (!series || series.length < 2) return null
+  const half = Math.floor(series.length / 2)
+  const prev = series.slice(0, half).reduce((a, b) => a + b, 0)
+  const curr = series.slice(half).reduce((a, b) => a + b, 0)
+  if (prev === 0) return curr > 0 ? 100 : null
+  return Number((((curr - prev) / prev) * 100).toFixed(1))
+}
+
+function Sparkline({ data = [], color = PRIMARY, width = 104, height = 36 }) {
+  const id = useId()
+  const series = data.length ? data : [0, 0]
+  const max = Math.max(...series, 1)
+  const min = Math.min(...series, 0)
+  const range = max - min || 1
+  const stepX = width / Math.max(series.length - 1, 1)
+  const pts = series.map((v, i) => [i * stepX, height - 4 - ((v - min) / range) * (height - 8)])
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ')
+  const area = `${line} L ${width} ${height} L 0 ${height} Z`
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function DeltaBadge({ delta }) {
+  if (delta == null) return <span className="text-[11px] text-gray-400 dark:text-slate-500">vs last period</span>
+  const up = delta >= 0
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${up ? 'text-emerald-600' : 'text-rose-600'}`}>
+      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+        <path strokeLinecap="round" strokeLinejoin="round" d={up ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7'} />
+      </svg>
+      {Math.abs(delta)}%
+      <span className="font-normal text-gray-400 dark:text-slate-500 ml-1">vs last period</span>
+    </span>
+  )
+}
 
 function ChartSkeleton({ bars = 5 }) {
   return (
@@ -58,39 +108,41 @@ function ChartSkeleton({ bars = 5 }) {
   )
 }
 
-function HorizontalBar({ label, value, suffix = '', pct, gradient, valueWidth = 'w-12' }) {
+function HorizontalBar({ label, value, suffix = '', pct, barClass = PRIMARY_BAR, valueWidth = 'w-12' }) {
   return (
     <div className="group flex items-center gap-3">
-      <span className="w-28 shrink-0 text-xs font-medium text-gray-600 text-right truncate">{label}</span>
-      <div className="flex-1 h-2.5 rounded-full bg-gray-100 overflow-hidden">
+      <span className="w-28 shrink-0 text-xs font-medium text-gray-600 dark:text-slate-300 text-right truncate">{label}</span>
+      <div className="flex-1 h-2.5 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
         <div
-          className={`h-full rounded-full bg-gradient-to-r ${gradient} transition-[width] duration-500 ease-out group-hover:brightness-105`}
+          className={`h-full rounded-full ${barClass} transition-[width] duration-500 ease-out group-hover:brightness-105`}
           style={{ width: `${Math.max(2, pct)}%` }}
         />
       </div>
-      <span className={`${valueWidth} shrink-0 text-xs font-semibold text-gray-700 text-right tabular-nums`}>
+      <span className={`${valueWidth} shrink-0 text-xs font-semibold text-gray-700 dark:text-slate-200 text-right tabular-nums`}>
         {value}{suffix}
       </span>
     </div>
   )
 }
 
-// Premium KPI tile: colored accent bar, gradient icon chip, optional hint.
-function KpiCard({ label, value, hint, icon: Icon, accent }) {
+// KPI tile — matches the main Dashboard tile: soft-tint icon chip (top-left),
+// accent sparkline (top-right), label, large number, and a ▲/▼ trend line.
+function KpiCard({ label, value, icon: Icon, accent, spark, delta }) {
   return (
-    <Card hover className="relative overflow-hidden p-5">
-      <span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${accent.bar}`} />
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">{label}</p>
-          <p className="text-3xl font-bold text-gray-900 mt-2 tracking-tight tabular-nums">{value}</p>
-          {hint && <p className="text-xs text-gray-400 mt-1.5">{hint}</p>}
+    <div className="group bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft transition-all duration-300 ease-out hover:-translate-y-1">
+      <div className="flex items-start justify-between">
+        <div
+          className="w-11 h-11 rounded-xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
+          style={{ backgroundColor: `${accent}1A`, color: accent }}
+        >
+          <Icon className="w-5 h-5" strokeWidth={2.2} />
         </div>
-        <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 bg-gradient-to-br ${accent.chip} text-white shadow-sm`}>
-          <Icon className="w-5 h-5" />
-        </div>
+        <Sparkline data={spark} color={accent} />
       </div>
-    </Card>
+      <p className="text-[13px] text-gray-500 dark:text-slate-400 mt-4">{label}</p>
+      <p className="text-[32px] font-bold text-gray-900 dark:text-slate-100 leading-none mt-1 tabular-nums">{value}</p>
+      <div className="mt-2"><DeltaBadge delta={delta} /></div>
+    </div>
   )
 }
 
@@ -111,14 +163,14 @@ function CompletionTimeChart({ data, loading }) {
           />
         ) : (
           <div className="space-y-3.5">
-            {data.map((d, i) => (
+            {data.map((d) => (
               <HorizontalBar
                 key={d.month}
                 label={d.month}
                 value={d.hours.toFixed(1)}
                 suffix="h"
                 pct={(d.hours / max) * 100}
-                gradient={BAR_GRADIENTS[i % BAR_GRADIENTS.length]}
+                barClass={PRIMARY_BAR}
               />
             ))}
           </div>
@@ -153,10 +205,10 @@ function OutcomeDonut({ outcomes }) {
         ))}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl font-bold text-gray-900 tracking-tight leading-none">
+        <span className="text-3xl font-bold text-gray-900 dark:text-slate-100 tracking-tight leading-none">
           {outcomes[0]?.pct?.toFixed(0) || 0}%
         </span>
-        <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider mt-1">
+        <span className="text-[10px] font-medium text-gray-400 dark:text-slate-500 uppercase tracking-wider mt-1">
           {outcomes[0]?.label || '—'}
         </span>
       </div>
@@ -191,26 +243,26 @@ function OutcomeBreakdown({ outcomes, departments, loading }) {
               <OutcomeDonut outcomes={outcomes} />
               <ul className="flex-1 space-y-2 text-sm">
                 {outcomes.map((o) => (
-                  <li key={o.label} className="flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-gray-50 transition">
+                  <li key={o.label} className="flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-gray-50 dark:hover:bg-white/5 transition">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: o.color }} />
-                    <span className="text-gray-600 flex-1">{o.label}</span>
-                    <span className="font-semibold text-gray-900 tabular-nums">{o.pct.toFixed(0)}%</span>
+                    <span className="text-gray-600 dark:text-slate-300 flex-1">{o.label}</span>
+                    <span className="font-semibold text-gray-900 dark:text-slate-100 tabular-nums">{o.pct.toFixed(0)}%</span>
                   </li>
                 ))}
               </ul>
             </div>
 
             {departments.length > 0 && (
-              <div className="mt-6 pt-5 border-t border-gray-100 space-y-3">
-                <p className="text-[11px] font-semibold tracking-wider text-gray-500 uppercase mb-2">Approval rate by department</p>
-                {departments.map((d, i) => (
+              <div className="mt-6 pt-5 border-t border-gray-100 dark:border-white/10 space-y-3">
+                <p className="text-[11px] font-semibold tracking-wider text-gray-500 dark:text-slate-400 uppercase mb-2">Approval rate by department</p>
+                {departments.map((d) => (
                   <HorizontalBar
                     key={d.name}
                     label={d.name}
                     value={d.pct.toFixed(0)}
                     suffix="%"
                     pct={d.pct}
-                    gradient={BAR_GRADIENTS[i % BAR_GRADIENTS.length]}
+                    barClass={d.pct < APPROVAL_THRESHOLD ? WARN_BAR : PRIMARY_BAR}
                     valueWidth="w-10"
                   />
                 ))}
@@ -243,22 +295,28 @@ function SlaBreachTrend({ data, loading }) {
             className="py-8!"
           />
         ) : (
-          <div className="grid gap-4 items-end" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}>
-            {data.map((s) => {
-              const height = Math.max(6, (s.value / max) * 96)
-              return (
-                <div key={s.week} className="group flex flex-col items-center justify-end">
-                  <span className="text-xs font-bold text-gray-700 mb-2 tabular-nums">{s.value}</span>
-                  <div className="w-full flex items-end justify-center h-28 rounded-lg bg-gray-50">
+          // Compact column chart: bar height is proportional to the value within
+          // a fixed 150px plot area; value labels sit just above each bar.
+          <div>
+            <div className="flex items-end justify-between gap-3 sm:gap-4" style={{ height: 174 }}>
+              {data.map((s) => {
+                const barH = Math.max(4, Math.round((s.value / max) * 150))
+                return (
+                  <div key={s.week} className="group flex-1 flex flex-col items-center justify-end h-full">
+                    <span className="text-[11px] font-semibold text-gray-600 dark:text-slate-300 mb-1 tabular-nums">{s.value}</span>
                     <div
-                      className="w-full max-w-[38px] rounded-t-lg bg-gradient-to-t from-red-500 to-rose-400 transition-[height] duration-500 ease-out group-hover:from-red-600 group-hover:to-rose-500"
-                      style={{ height: `${height}px` }}
+                      className="w-full max-w-[44px] rounded-t-md bg-red-500 transition-[height,background-color] duration-500 ease-out group-hover:bg-red-600"
+                      style={{ height: `${barH}px` }}
                     />
                   </div>
-                  <span className="text-[11px] font-medium text-gray-400 mt-2">{s.week}</span>
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
+            <div className="flex justify-between gap-3 sm:gap-4 mt-2">
+              {data.map((s) => (
+                <span key={s.week} className="flex-1 text-center text-[11px] font-medium text-gray-400 dark:text-slate-500">{s.week}</span>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -405,12 +463,16 @@ function Analytics() {
     // Prefer the canonical approved/(approved+rejected) rate from /summary.
     const approvalPct = summary?.approvalRate ?? outcomes.find((o) => o.label.toLowerCase() === 'approved')?.pct
     const slaTotal = slaTrend.reduce((s, x) => s + x.value, 0)
+    // Trend sparklines from the real series behind each metric.
+    const completionSpark = completion.map((c) => c.hours)
+    const approvalSpark = departments.map((d) => d.pct)
+    const slaSpark = slaTrend.map((s) => s.value)
     return [
-      { label: 'AVG COMPLETION TIME', value: completionAvg, hint: 'Trigger to completion', icon: IconClock, iconClass: 'bg-indigo-50 text-indigo-600', accent: { bar: 'from-indigo-500 to-violet-500', chip: 'from-indigo-500 to-violet-600' } },
-      { label: 'APPROVAL RATE',       value: approvalPct != null ? `${Number(approvalPct).toFixed(0)}%` : '—', hint: 'Approved of all decisions', icon: IconCheck, iconClass: 'bg-emerald-50 text-emerald-600', accent: { bar: 'from-emerald-500 to-teal-400', chip: 'from-emerald-500 to-teal-500' } },
-      { label: 'SLA BREACHES',        value: summary?.slaBreaches ?? slaTotal, hint: 'Across selected range', icon: IconAlert, iconClass: 'bg-red-50 text-red-600', accent: { bar: 'from-rose-500 to-red-400', chip: 'from-rose-500 to-red-500' } }
+      { label: 'AVG COMPLETION TIME', value: completionAvg, icon: IconClock, accent: '#8B5CF6', spark: completionSpark, delta: deltaOf(completionSpark) },
+      { label: 'APPROVAL RATE',       value: approvalPct != null ? `${Number(approvalPct).toFixed(0)}%` : '—', icon: IconCheck, accent: '#22C55E', spark: approvalSpark, delta: deltaOf(approvalSpark) },
+      { label: 'SLA BREACHES',        value: summary?.slaBreaches ?? slaTotal, icon: IconAlert, accent: '#EF4444', spark: slaSpark, delta: deltaOf(slaSpark) },
     ]
-  }, [completion, outcomes, slaTrend, summary])
+  }, [completion, outcomes, slaTrend, summary, departments])
 
   const exportCsv = () => {
     const rows = [
@@ -558,9 +620,10 @@ function Analytics() {
                 key={k.label}
                 label={k.label}
                 value={k.value}
-                hint={k.hint}
                 icon={k.icon}
                 accent={k.accent}
+                spark={k.spark}
+                delta={k.delta}
               />
             ))}
           </div>

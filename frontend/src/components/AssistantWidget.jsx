@@ -9,6 +9,7 @@
 // using a built-in knowledge base.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../utils/api'
 import { useUser } from '../utils/auth'
@@ -301,6 +302,8 @@ export default function AssistantWidget() {
   const scrollRef = useRef(null)
   const inputRef = useRef(null)
   const recognitionRef = useRef(null)
+  const dragAreaRef = useRef(null)  // full-viewport bounds for the draggable FAB
+  const draggedRef = useRef(false)  // distinguishes a drag from a click
   const speechSupported = !!SpeechRecognitionCtor
 
   const screen = useMemo(() => getScreenInfo(location.pathname, perms), [location.pathname, perms])
@@ -424,15 +427,28 @@ export default function AssistantWidget() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'Close assistant' : 'Open help & assistant'}
-        title="Help & AI assistant"
-        className="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/30 transition-all duration-150 hover:scale-105 hover:shadow-xl hover:shadow-indigo-600/40 active:scale-95"
-      >
-        {open ? <IconClose className="h-6 w-6" /> : <Robot className="h-7 w-7" />}
-      </button>
+      {/* Full-viewport, click-through layer that bounds the draggable button. */}
+      <div ref={dragAreaRef} className="pointer-events-none fixed inset-0 z-40">
+        <motion.button
+          type="button"
+          drag
+          dragConstraints={dragAreaRef}
+          dragElastic={0.04}
+          dragMomentum={false}
+          whileDrag={{ scale: 1.08 }}
+          onDragStart={() => { draggedRef.current = true }}
+          onClick={() => {
+            // Ignore the click synthesized at the end of a drag gesture.
+            if (draggedRef.current) { draggedRef.current = false; return }
+            setOpen((v) => !v)
+          }}
+          aria-label={open ? 'Close assistant' : 'Open help & assistant'}
+          title="Help & AI assistant"
+          className="pointer-events-auto absolute bottom-5 right-5 flex h-14 w-14 cursor-grab items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/30 transition-shadow duration-150 hover:shadow-xl hover:shadow-indigo-600/40 active:cursor-grabbing"
+        >
+          {open ? <IconClose className="h-6 w-6" /> : <Robot className="h-7 w-7" />}
+        </motion.button>
+      </div>
 
       {open && (
         <div className="fixed bottom-24 right-5 z-40 flex h-[34rem] max-h-[calc(100vh-7rem)] w-[23rem] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-pop animate-scale-in">

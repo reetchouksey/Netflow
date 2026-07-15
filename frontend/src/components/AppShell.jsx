@@ -14,11 +14,18 @@ import { useUnreadCount } from '../lib/notificationsStore'
 import { canCreateWorkflow } from '../utils/permissions'
 import { isEmployee } from '../config/rbac'
 import { getNavigation } from '../config/navigation'
-import { usePermissions } from '../hooks/usePermissions'
-import { IconChevronLeft, IconChevronDown, IconSearch, IconPlus, IconBell, IconLogout, IconUser, IconMenu, IconClose } from './icons'
+import { IconChevronLeft, IconChevronRight, IconChevronDown, IconPlus, IconLogout, IconUser, IconMenu, IconClose } from './icons'
+import {
+  Sun, Moon, MessageSquare,
+  LayoutDashboard, ListChecks, FileText, Bell as BellIcon, Workflow as WorkflowIcon,
+  BarChart3, GitBranch, Users as UsersIcon, ScrollText, Settings,
+  Sparkles,
+} from 'lucide-react'
 import { Toaster } from './ui'
 import NewRequestModal from './NewRequestModal'
 import AssistantWidget from './AssistantWidget'
+import NotificationsBell from './NotificationsBell'
+import { useTheme } from '../lib/themeStore'
 
 // ---------- brand mark ----------------------------------------------------
 
@@ -34,9 +41,36 @@ function BrandLogo({ className = 'w-9 h-9' }) {
 
 // ---------- sidebar -------------------------------------------------------
 
+// Brand mark for the (dark) sidebar: a gradient rounded square with the "N".
+function SidebarLogo({ className = 'w-9 h-9' }) {
+  return (
+    <span className={`${className} rounded-2xl flex items-center justify-center shrink-0 bg-gradient-to-br from-indigo-500 via-violet-500 to-blue-600 shadow-[0_10px_24px_-6px_rgba(99,102,241,0.75)]`}>
+      <svg viewBox="0 0 24 24" className="w-1/2 h-1/2 text-white" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 19V5l12 14V5" />
+      </svg>
+    </span>
+  )
+}
+
+// Modern Lucide icons keyed by nav item — swapped in for the sidebar only, so
+// routes/navigation config stay untouched. Unknown keys fall back to the
+// item's configured icon.
+const NAV_ICONS = {
+  dashboard: LayoutDashboard,
+  tasks: ListChecks,
+  forms: FileText,
+  alerts: BellIcon,
+  workflows: WorkflowIcon,
+  analytics: BarChart3,
+  routing: GitBranch,
+  admin: UsersIcon,
+  audit: ScrollText,
+  profile: Settings,
+}
+
 function NavLink({ item, collapsed, badgeCount, onNavigate }) {
   const { pathname } = useLocation()
-  const Icon = item.icon
+  const Icon = NAV_ICONS[item.key] || item.icon
   const isActive = pathname === item.to || pathname.startsWith(item.to + '/')
   const showBadge = badgeCount > 0
 
@@ -45,22 +79,31 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
       to={item.to}
       onClick={onNavigate}
       title={collapsed ? item.label : undefined}
-      className={`relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-all duration-150 ${collapsed ? 'justify-center' : ''} ${
+      aria-current={isActive ? 'page' : undefined}
+      className={`group relative flex items-center gap-3 rounded-[14px] px-3 min-h-[48px] text-[13px] transition-all duration-200 ease-in-out ${collapsed ? 'justify-center' : ''} ${
         isActive
-          ? 'bg-gradient-to-r from-indigo-50 to-violet-50 text-indigo-700 shadow-[inset_0_0_0_1px_rgb(99_102_241_/_0.12)]'
-          : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+          ? 'font-semibold text-white bg-brand-500 shadow-[0_8px_18px_-8px_rgba(109,93,246,0.7)]'
+          : 'font-medium text-slate-300 hover:bg-brand-500 hover:text-white hover:font-semibold'
       }`}
     >
-      {isActive && !collapsed && <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-indigo-600" />}
-      <Icon className={`w-[17px] h-[17px] shrink-0 ${isActive ? 'text-indigo-600' : 'text-gray-400'}`} />
+      {isActive && !collapsed && (
+        <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-1 rounded-full bg-white" />
+      )}
+      <Icon
+        className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}
+        strokeWidth={2}
+      />
       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
       {!collapsed && showBadge && (
-        <span className="text-[10px] font-bold rounded-full bg-indigo-600 text-white px-1.5 py-0.5 min-w-[18px] text-center">
-          {badgeCount > 99 ? '99+' : badgeCount}
+        <span className={`relative text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center ${isActive ? 'bg-white/25 text-white' : 'bg-rose-500 text-white'}`}>
+          <span className={`absolute inset-0 rounded-full ${isActive ? '' : 'bg-rose-500 animate-ping opacity-60'}`} />
+          <span className="relative">{badgeCount > 99 ? '99+' : badgeCount}</span>
         </span>
       )}
       {collapsed && showBadge && (
-        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-indigo-500" title={`${badgeCount} pending`} />
+        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#0F172A]">
+          <span className="absolute inset-0 rounded-full bg-rose-500 animate-ping opacity-70" />
+        </span>
       )}
     </Link>
   )
@@ -68,29 +111,28 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
 
 function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleCollapse }) {
   const sections = useMemo(() => getNavigation(user), [user])
-  const { tierLabel } = usePermissions()
 
   return (
     <>
-      {/* Logo + collapse toggle (toggle is desktop-only) */}
-      <div className={`h-16 flex items-center border-b border-gray-100 shrink-0 gap-1 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
+      {/* Sticky brand area */}
+      <div className={`h-20 flex items-center shrink-0 gap-2.5 border-b border-white/10 sticky top-0 z-10 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
         {collapsed && onToggleCollapse ? (
           <button
             type="button"
             onClick={onToggleCollapse}
             title="Expand sidebar"
             aria-label="Expand sidebar"
-            className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-gray-100 transition group"
+            className="w-9 h-9 rounded-2xl flex items-center justify-center hover:bg-white/10 transition group"
           >
-            <BrandLogo className="w-8 h-8 group-hover:hidden" />
-            <IconChevronLeft className="w-4 h-4 text-gray-500 rotate-180 hidden group-hover:block" />
+            <span className="group-hover:hidden"><SidebarLogo className="w-9 h-9" /></span>
+            <IconChevronLeft className="w-4 h-4 text-slate-300 rotate-180 hidden group-hover:block" />
           </button>
         ) : (
           <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0" onClick={onNavigate}>
-            <BrandLogo className="w-8 h-8" />
-            <div className="leading-tight">
-              <p className="text-gray-900 font-bold tracking-tight text-[15px]">NetFlow</p>
-              <p className="text-[10px] text-gray-400 mt-0.5">Workflow Automation</p>
+            <SidebarLogo className="w-9 h-9" />
+            <div className="leading-tight min-w-0">
+              <p className="text-white font-bold tracking-tight text-[15px]">NetFlow</p>
+              <p className="text-[10px] text-slate-400 mt-0.5 truncate">Workflow Automation</p>
             </div>
           </Link>
         )}
@@ -100,21 +142,21 @@ function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleC
             onClick={onToggleCollapse}
             title="Collapse sidebar"
             aria-label="Collapse sidebar"
-            className="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition shrink-0"
+            className="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
           >
             <IconChevronLeft className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {/* Nav sections */}
-      <nav className="flex-1 px-2.5 py-3 overflow-y-auto">
+      {/* Flat nav sections — scrollable, native scrollbar hidden. */}
+      <nav className="flex-1 px-3 py-4 mt-1 overflow-y-auto no-scrollbar">
         {sections.map((section) => (
-          <div key={section.key} className="mb-4 last:mb-0">
+          <div key={section.key} className="mb-6 last:mb-0">
             {!collapsed && (
-              <p className="px-2.5 mb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">{section.label}</p>
+              <p className="px-2.5 mb-2 text-[10px] font-bold text-slate-400/60 uppercase tracking-[0.14em]">{section.label}</p>
             )}
-            <ul className="space-y-0.5">
+            <ul className="space-y-1.5">
               {section.items.map((item) => (
                 <li key={item.key}>
                   <NavLink
@@ -129,21 +171,6 @@ function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleC
           </div>
         ))}
       </nav>
-
-      {/* Role chip */}
-      {!collapsed && user && (
-        <div className="px-2.5 pb-2.5">
-          <div className="flex items-center gap-2 rounded-lg border border-gray-100 bg-gray-50/80 px-2.5 py-2">
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
-              {initials(user.name)}
-            </div>
-            <div className="min-w-0 leading-tight">
-              <p className="text-xs font-semibold text-gray-800 truncate">{user.name}</p>
-              <p className="text-[10px] text-gray-400">{tierLabel} workspace</p>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   )
 }
@@ -159,7 +186,7 @@ function Sidebar({ user, badges }) {
   })
 
   return (
-    <aside className={`${collapsed ? 'w-[60px]' : 'w-[216px]'} shrink-0 hidden lg:flex bg-white border-r border-gray-200 text-gray-700 flex-col sticky top-0 h-screen transition-[width] duration-200`}>
+    <aside className={`${collapsed ? 'w-[76px]' : 'w-[260px]'} shrink-0 hidden lg:flex bg-[#0F172A] border-r border-white/10 text-slate-200 flex-col sticky top-0 h-screen transition-[width] duration-300 ease-out`}>
       <SidebarContent user={user} badges={badges} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
     </aside>
   )
@@ -169,13 +196,13 @@ function MobileSidebar({ user, badges, open, onClose }) {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
-      <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
-      <div className="absolute left-0 top-0 h-full w-72 bg-white shadow-pop flex flex-col animate-fade-in">
+      <div className="absolute inset-0 bg-gray-900/50 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
+      <div className="absolute left-0 top-0 h-full w-[260px] bg-[#0F172A] shadow-pop flex flex-col animate-fade-in text-slate-200">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 z-10"
+          className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-white/10 hover:text-white z-20"
         >
           <IconClose className="w-4 h-4" />
         </button>
@@ -296,7 +323,7 @@ function GlobalSearch({ user }) {
   return (
     <div ref={boxRef} className="flex-1 max-w-xl relative">
       <div className="relative">
-        <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+        <Sparkles className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-indigo-500 dark:text-indigo-400 pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -304,18 +331,18 @@ function GlobalSearch({ user }) {
           onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Search for workflow"
-          className="w-full pl-9 pr-16 py-2.5 text-sm text-gray-700 border border-gray-200 rounded-xl bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:bg-white transition"
+          placeholder="Search or ask AI…"
+          className="w-full h-[52px] pl-11 pr-16 text-sm text-gray-700 dark:text-slate-200 border border-gray-200/70 dark:border-white/10 rounded-[18px] bg-white/60 dark:bg-white/5 backdrop-blur placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 focus:border-brand-400 focus:bg-white dark:focus:bg-white/10 transition-all duration-200 shadow-sm"
         />
-        <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 border border-gray-200 rounded px-1.5 py-0.5 bg-white font-sans pointer-events-none">
+        <kbd className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 dark:text-slate-400 border border-gray-200 dark:border-white/10 rounded px-1.5 py-0.5 bg-white dark:bg-white/5 font-sans pointer-events-none">
           Ctrl K
         </kbd>
       </div>
 
       {showDropdown && (
-        <div className="absolute left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-pop overflow-hidden z-30 animate-scale-in">
+        <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-[#1e293b] border border-gray-200 dark:border-white/10 rounded-xl shadow-pop overflow-hidden z-30 animate-scale-in">
           {results.length === 0 ? (
-            <div className="px-4 py-6 text-center text-xs text-gray-400">No matches for &ldquo;{query.trim()}&rdquo;</div>
+            <div className="px-4 py-6 text-center text-xs text-gray-400 dark:text-slate-400">No matches for &ldquo;{query.trim()}&rdquo;</div>
           ) : (
             <ul className="max-h-80 overflow-y-auto py-1">
               {results.map((r, i) => (
@@ -324,12 +351,12 @@ function GlobalSearch({ user }) {
                     type="button"
                     onMouseEnter={() => setActiveIdx(i)}
                     onClick={() => go(r)}
-                    className={`w-full text-left px-3 py-2 flex items-center gap-3 transition ${i === activeIdx ? 'bg-indigo-50' : 'hover:bg-gray-50'}`}
+                    className={`w-full text-left px-3 py-2 flex items-center gap-3 transition ${i === activeIdx ? 'bg-indigo-50 dark:bg-white/10' : 'hover:bg-gray-50 dark:hover:bg-white/5'}`}
                   >
                     <span className={`shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded ${TYPE_BADGE[r.type] || TYPE_BADGE.Page}`}>{r.type}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-medium text-gray-800 truncate">{r.label}</span>
-                      <span className="block text-[10px] text-gray-400 truncate">{r.sub}</span>
+                      <span className="block text-xs font-medium text-gray-800 dark:text-slate-100 truncate">{r.label}</span>
+                      <span className="block text-[10px] text-gray-400 dark:text-slate-400 truncate">{r.sub}</span>
                     </span>
                   </button>
                 </li>
@@ -344,8 +371,25 @@ function GlobalSearch({ user }) {
 
 // ---------- top bar ------------------------------------------------------
 
-function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme()
+  const isDark = theme === 'dark'
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={isDark ? 'Light mode' : 'Dark mode'}
+      className="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-white/10 transition"
+    >
+      {isDark ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+    </button>
+  )
+}
+
+function TopBar({ user, onOpenMenu, onNewRequest }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const displayName = user?.name || 'Guest'
   const roleLabel = user?.role?.name
     ? (ROLE_LABELS[user.role.name] || user.role.name)
@@ -353,21 +397,33 @@ function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
   // "New Request" is an employee affordance — managers/admins raise requests
   // from the Forms page and have their own Create Workflow entry points.
   const showNewRequest = isEmployee(user)
+  // Breadcrumb: current page label derived from the nav config.
+  const crumb =
+    getNavigation(user).flatMap((s) => s.items).find(
+      (it) => pathname === it.to || pathname.startsWith(it.to + '/')
+    )?.label || 'Dashboard'
 
   return (
-    <header className="h-16 bg-white/90 backdrop-blur border-b border-gray-200 px-4 sm:px-6 flex items-center gap-3 sm:gap-4 sticky top-0 z-20">
+    <header className="h-[72px] bg-white/70 dark:bg-[#0f172a]/70 backdrop-blur-xl border-b border-gray-200/60 dark:border-white/10 px-4 sm:px-6 flex items-center gap-3 sm:gap-4 sticky top-0 z-20">
       {/* Mobile menu + logo */}
       <button
         type="button"
         onClick={onOpenMenu}
         aria-label="Open menu"
-        className="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 transition shrink-0"
+        className="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10 transition shrink-0"
       >
         <IconMenu className="w-5 h-5" />
       </button>
       <Link to="/dashboard" className="flex items-center gap-2 shrink-0 lg:hidden">
         <BrandLogo className="w-8 h-8" />
       </Link>
+
+      {/* Breadcrumb (desktop) */}
+      <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-1.5 text-sm shrink-0">
+        <Link to="/dashboard" className="text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300 transition">Home</Link>
+        <IconChevronRight className="w-3.5 h-3.5 text-gray-300 dark:text-slate-600" />
+        <span className="font-semibold text-gray-800 dark:text-slate-100">{crumb}</span>
+      </nav>
 
       <GlobalSearch user={user} />
 
@@ -377,7 +433,7 @@ function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
             <button
               type="button"
               onClick={onNewRequest}
-              className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition active:scale-[0.98]"
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2.5 rounded-[14px] bg-gradient-to-br from-brand-500 to-brand-400 hover:from-brand-600 hover:to-brand-500 text-white text-sm font-semibold shadow-[0_10px_24px_-8px_rgba(109,93,246,0.55)] hover:-translate-y-0.5 transition-all duration-200 active:scale-[0.98]"
             >
               <IconPlus className="w-4 h-4" strokeWidth={2.4} />
               New Request
@@ -387,7 +443,7 @@ function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
               type="button"
               onClick={onNewRequest}
               aria-label="New request"
-              className="sm:hidden w-9 h-9 rounded-lg flex items-center justify-center bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/20 transition active:scale-95"
+              className="sm:hidden w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-brand-500 to-brand-400 text-white shadow-[0_8px_20px_-8px_rgba(109,93,246,0.55)] transition active:scale-95"
             >
               <IconPlus className="w-4 h-4" strokeWidth={2.4} />
             </button>
@@ -397,18 +453,18 @@ function TopBar({ user, unreadCount, onOpenMenu, onNewRequest }) {
         <button
           type="button"
           onClick={() => navigate('/notifications')}
-          aria-label="Notifications"
-          className="relative w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 transition"
+          aria-label="Messages"
+          title="Messages"
+          className="hidden sm:flex relative w-9 h-9 rounded-lg items-center justify-center text-gray-500 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-white/10 transition"
         >
-          <IconBell className="w-5 h-5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
+          <MessageSquare className="w-[18px] h-[18px]" />
         </button>
 
-        <div className="w-px h-8 bg-gray-200" />
+        <ThemeToggle />
+
+        <NotificationsBell />
+
+        <div className="w-px h-8 bg-gray-200 dark:bg-white/10" />
 
         <UserMenu user={user} displayName={displayName} roleLabel={roleLabel} />
       </div>
@@ -437,39 +493,39 @@ function UserMenu({ user, displayName, roleLabel }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-gray-100 transition"
+        className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 transition"
       >
         <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-xs font-semibold">
           {initials(displayName)}
         </div>
         <div className="text-left leading-tight hidden sm:block">
-          <p className="text-sm font-medium text-gray-800 max-w-[10rem] truncate">{displayName}</p>
-          <p className="text-[11px] text-gray-500">{roleLabel}</p>
+          <p className="text-sm font-medium text-gray-800 dark:text-slate-100 max-w-[10rem] truncate">{displayName}</p>
+          <p className="text-[11px] text-gray-500 dark:text-slate-400">{roleLabel}</p>
         </div>
-        <IconChevronDown className="w-3.5 h-3.5 text-gray-400 ml-0.5" />
+        <IconChevronDown className="w-3.5 h-3.5 text-gray-400 dark:text-slate-500 ml-0.5" />
       </button>
       {open && user && (
         <div
-          className="absolute right-0 mt-2 w-52 bg-white border border-gray-200 rounded-xl shadow-pop z-30 py-1.5 animate-scale-in"
+          className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#1e293b] border border-gray-200 dark:border-white/10 rounded-xl shadow-pop z-30 py-1.5 animate-scale-in"
           onMouseLeave={() => setOpen(false)}
         >
-          <div className="px-3.5 py-2 border-b border-gray-100 mb-1">
-            <p className="text-xs font-semibold text-gray-800 truncate">{displayName}</p>
-            <p className="text-[11px] text-gray-400 truncate">{user.email}</p>
+          <div className="px-3.5 py-2 border-b border-gray-100 dark:border-white/10 mb-1">
+            <p className="text-xs font-semibold text-gray-800 dark:text-slate-100 truncate">{displayName}</p>
+            <p className="text-[11px] text-gray-400 dark:text-slate-400 truncate">{user.email}</p>
           </div>
           <button
             onClick={() => { setOpen(false); navigate('/profile') }}
-            className="w-full text-left px-3.5 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
+            className="w-full text-left px-3.5 py-2 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center gap-2.5"
           >
-            <IconUser className="w-4 h-4 text-gray-400" />
+            <IconUser className="w-4 h-4 text-gray-400 dark:text-slate-400" />
             Your profile
           </button>
-          <div className="my-1 h-px bg-gray-100" />
+          <div className="my-1 h-px bg-gray-100 dark:bg-white/10" />
           <button
             onClick={handleLogout}
-            className="w-full text-left px-3.5 py-2 text-sm text-gray-700 hover:bg-red-50 hover:text-red-600 flex items-center gap-2.5"
+            className="w-full text-left px-3.5 py-2 text-sm text-gray-700 dark:text-slate-200 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 flex items-center gap-2.5"
           >
-            <IconLogout className="w-4 h-4 text-gray-400" />
+            <IconLogout className="w-4 h-4 text-gray-400 dark:text-slate-400" />
             Sign out
           </button>
         </div>
@@ -486,7 +542,7 @@ export default function AppShell({
   actions,
   back,
   children,
-  mainClass = 'flex-1 p-4 sm:p-6 overflow-y-auto'
+  mainClass = 'flex-1 p-4 sm:p-8 overflow-y-auto'
 }) {
   const user = useUser()
   const tasks = useTasks()
@@ -509,14 +565,13 @@ export default function AppShell({
   const hasTitleRow = title || subtitle || actions || back
 
   return (
-    <div className="min-h-screen flex bg-gray-50/80 text-gray-800">
+    <div className="min-h-screen flex bg-[#F5F7FB] dark:bg-[#0b1120] text-gray-800 dark:text-slate-200">
       <Sidebar user={user} badges={badges} />
       <MobileSidebar user={user} badges={badges} open={mobileOpen} onClose={() => setMobileOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar
           user={user}
-          unreadCount={unreadCount}
           onOpenMenu={() => setMobileOpen(true)}
           onNewRequest={() => setNewRequestOpen(true)}
         />
@@ -535,12 +590,12 @@ export default function AppShell({
                   </Link>
                 )}
                 {title && (
-                  <h1 className="text-2xl font-bold text-gray-900 leading-tight tracking-tight">
+                  <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 leading-tight tracking-tight">
                     {title}
                   </h1>
                 )}
                 {subtitle && (
-                  <div className="text-sm text-gray-500 mt-1">{subtitle}</div>
+                  <div className="text-sm text-gray-500 dark:text-slate-400 mt-1">{subtitle}</div>
                 )}
               </div>
               {actions && (

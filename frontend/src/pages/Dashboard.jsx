@@ -4,6 +4,7 @@
 //   • Builders / Admins  → org-wide analytics
 //   • Employees          → their own requests
 import React, { useEffect, useId, useMemo, useState } from 'react'
+import { animate } from 'framer-motion'
 import { Link, useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { api } from '../utils/api'
@@ -82,34 +83,64 @@ function Sparkline({ data = [], color = '#6366f1', width = 104, height = 36 }) {
 // ---------- KPI card (shared keys) ----------------------------------------
 
 function DeltaBadge({ delta }) {
-  if (delta == null) return <span className="text-[11px] text-gray-400">vs last 7 days</span>
+  if (delta == null) return <span className="text-[11px] text-gray-400 dark:text-slate-500">vs last 7 days</span>
   const up = delta >= 0
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${up ? 'text-emerald-600' : 'text-rose-600'}`}>
+    <span className={`inline-flex items-center gap-0.5 text-[11pxc] font-semibold ${up ? 'text-emerald-600' : 'text-rose-600'}`}>
       <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
         <path strokeLinecap="round" strokeLinejoin="round" d={up ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7'} />
       </svg>
       {Math.abs(delta)}%
-      <span className="font-normal text-gray-400 ml-1">vs last 7 days</span>
+      <span className="font-normal text-gray-400 dark:text-slate-500 ml-1">vs last 7 days</span>
     </span>
   )
 }
 
-function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor, cardBg }) {
+// Count-up animation for numeric KPI values (framer-motion driven).
+function AnimatedNumber({ value }) {
+  const [display, setDisplay] = useState(0)
+  useEffect(() => {
+    const controls = animate(0, value, {
+      duration: 0.9,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (v) => setDisplay(v),
+    })
+    return () => controls.stop()
+  }, [value])
+  return <>{fmt(Math.round(display))}</>
+}
+
+function KpiCard({ icon: Icon, label, value, delta, spark, sparkColor, accent }) {
+  const [hovered, setHovered] = useState(false)
+  // Subtle progress bar: latest point relative to the series peak.
+  const progressPct = useMemo(() => {
+    if (!spark || spark.length === 0) return 0
+    const max = Math.max(...spark, 1)
+    const last = spark[spark.length - 1] || 0
+    return Math.max(6, Math.min(100, Math.round((last / max) * 100)))
+  }, [spark])
   return (
     <div
-      className="border border-gray-100 rounded-2xl p-5 shadow-sm"
-      style={cardBg ? { backgroundColor: cardBg } : undefined}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="group bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft transition-all duration-300 ease-out hover:-translate-y-1"
+      style={hovered && accent ? { boxShadow: `0 16px 32px -12px ${accent}55`, borderColor: `${accent}55` } : undefined}
     >
       <div className="flex items-start justify-between">
-        <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${tint.bg}`}>
-          <Icon className={`w-5 h-5 ${tint.fg}`} />
+        <div
+          className="w-11 h-11 rounded-xl flex items-center justify-center transition-transform duration-200 group-hover:scale-105"
+          style={{ backgroundColor: `${accent}1A`, color: accent }}
+        >
+          <Icon className="w-5 h-5" strokeWidth={2.2} />
         </div>
         <Sparkline data={spark} color={sparkColor} />
       </div>
-      <p className="text-[13px] text-gray-500 mt-4">{label}</p>
-      <p className="text-[26px] font-bold text-gray-900 leading-tight mt-0.5">{fmt(value)}</p>
-      <div className="mt-1"><DeltaBadge delta={delta} /></div>
+      <p className="text-[13px] text-gray-500 dark:text-slate-400 mt-4">{label}</p>
+      <p className="text-[32px] font-bold text-gray-900 dark:text-slate-100 leading-none mt-1">{typeof value === 'number' ? <AnimatedNumber value={value} /> : value}</p>
+      <div className="mt-2"><DeltaBadge delta={delta} /></div>
+      <div className="mt-3 h-1.5 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
+        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progressPct}%`, backgroundColor: accent }} />
+      </div>
     </div>
   )
 }
@@ -117,26 +148,28 @@ function KpiCard({ icon: Icon, tint, label, value, delta, spark, sparkColor, car
 // The five KPI keys — identical for every role. Only `value/delta/spark`
 // (supplied per-role) differ. Colors match the design mockup: violet, teal,
 // pink, orange, red.
+// cardBg = resting tint; activeBg = a darker shade of the SAME hue used when the
+// card is selected; accent = the hue's border/ring/glow color.
 const KPI_DEFS = [
-  { key: 'total',     label: 'Total Requests',   icon: IconInbox,     tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600'  }, sparkColor: '#8b5cf6', cardBg: '#F5F3FF' },
-  { key: 'completed', label: 'Completed',        icon: IconCheck,     tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'    }, sparkColor: '#14b8a6', cardBg: '#ECFDF5' },
-  { key: 'progress',  label: 'In Progress',      icon: IconRefresh,   tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'    }, sparkColor: '#ec4899', cardBg: '#FDF2F8' },
-  { key: 'pending',   label: 'Pending Approval', icon: IconHourglass, tint: { bg: 'bg-orange-100/70', fg: 'text-orange-500'  }, sparkColor: '#f97316', cardBg: '#FFF7ED' },
-  { key: 'overdue',   label: 'Overdue',          icon: IconAlert,     tint: { bg: 'bg-rose-100/70',   fg: 'text-rose-600'    }, sparkColor: '#ef4444', cardBg: '#FFF1F2' },
+  { key: 'total',     label: 'Total Requests',   icon: IconInbox,     sparkColor: '#2563EB', accent: '#2563EB' },
+  { key: 'completed', label: 'Completed',        icon: IconCheck,     sparkColor: '#22C55E', accent: '#22C55E' },
+  { key: 'progress',  label: 'In Progress',      icon: IconRefresh,   sparkColor: '#8B5CF6', accent: '#8B5CF6' },
+  { key: 'pending',   label: 'Pending Approval', icon: IconHourglass, sparkColor: '#F59E0B', accent: '#F59E0B' },
+  { key: 'overdue',   label: 'Overdue',          icon: IconAlert,     sparkColor: '#EF4444', accent: '#EF4444' },
+  { key: 'avgtime',   label: 'Avg Completion Time', icon: IconClock,  sparkColor: '#06B6D4', accent: '#06B6D4' },
 ]
 
 function KpiRow({ values }) {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
       {KPI_DEFS.map((d) => {
         const v = values[d.key] || {}
         return (
           <KpiCard
             key={d.key}
             icon={d.icon}
-            tint={d.tint}
             sparkColor={d.sparkColor}
-            cardBg={d.cardBg}
+            accent={d.accent}
             label={d.label}
             value={v.value ?? 0}
             delta={v.delta ?? null}
@@ -181,7 +214,7 @@ function PerfChart({ series }) {
   const [hover, setHover] = useState(null)
   const W = 680, H = 260, padL = 42, padR = 46, padT = 20, padB = 36
   if (!series || series.length === 0) {
-    return <div className="flex items-center justify-center h-56 text-xs text-gray-400">No performance data for this period</div>
+    return <div className="flex items-center justify-center h-56 text-xs text-gray-400 dark:text-slate-500">No performance data for this period</div>
   }
   const maxCount = Math.max(...series.map((r) => Math.max(r.started, r.completed)), 8)
   const timeVals = series.map((r) => r.avgCompletionHours).filter((v) => v != null && v > 0)
@@ -280,12 +313,12 @@ function PerfChart({ series }) {
       </svg>
 
       {hover != null && (
-        <div className="absolute pointer-events-none bg-white border border-gray-200 rounded-lg shadow-lg px-3 py-2 text-[11px]"
+        <div className="absolute pointer-events-none bg-white dark:bg-[#1e293b] border border-gray-200 dark:border-white/10 rounded-lg shadow-lg px-3 py-2 text-[11px]"
           style={{ top: 6, left: `calc(${(cx(hover) / W) * 100}% + 8px)` }}>
-          <p className="font-semibold text-gray-800 mb-1">{series[hover].label}</p>
-          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#4f46e5' }} />Completed <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].completed}</span></p>
-          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#a78bfa' }} />Started <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].started}</span></p>
-          <p className="flex items-center gap-1.5 text-gray-600"><span className="w-2 h-2 rounded-sm" style={{ background: '#ef4444' }} />Failed <span className="font-semibold text-gray-900 ml-auto pl-3">{series[hover].failed}</span></p>
+          <p className="font-semibold text-gray-800 dark:text-slate-100 mb-1">{series[hover].label}</p>
+          <p className="flex items-center gap-1.5 text-gray-600 dark:text-slate-300"><span className="w-2 h-2 rounded-sm" style={{ background: '#4f46e5' }} />Completed <span className="font-semibold text-gray-900 dark:text-slate-100 ml-auto pl-3">{series[hover].completed}</span></p>
+          <p className="flex items-center gap-1.5 text-gray-600 dark:text-slate-300"><span className="w-2 h-2 rounded-sm" style={{ background: '#a78bfa' }} />Started <span className="font-semibold text-gray-900 dark:text-slate-100 ml-auto pl-3">{series[hover].started}</span></p>
+          <p className="flex items-center gap-1.5 text-gray-600 dark:text-slate-300"><span className="w-2 h-2 rounded-sm" style={{ background: '#ef4444' }} />Failed <span className="font-semibold text-gray-900 dark:text-slate-100 ml-auto pl-3">{series[hover].failed}</span></p>
           <p className="flex items-center gap-1.5 text-cyan-600"><span className="w-2 h-0.5 rounded" style={{ background: '#06b6d4' }} />Avg Time <span className="font-semibold ml-auto pl-3">{fmtT(series[hover].avgCompletionHours)}</span></p>
         </div>
       )}
@@ -314,12 +347,12 @@ function PerfCard({ title, series, totals, days, onDaysChange, granularity, onGr
     { label: 'Avg. Completion Time', value: fmtHours(totals?.avgCompletionHours), color: '#06b6d4', line: true, text: true },
   ]
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm h-full">
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-5 shadow-sm h-full">
       <div className="flex items-center justify-between mb-3 gap-3">
         <div className="flex items-center gap-1.5">
-          <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+          <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100">{title}</h2>
           <span title="Started, completed, failed workflows per day and their avg completion time"
-            className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-gray-300 text-gray-400 text-[8px] font-bold cursor-help">i</span>
+            className="w-3.5 h-3.5 inline-flex items-center justify-center rounded-full border border-gray-300 text-gray-400 dark:text-slate-500 text-[8px] font-bold cursor-help">i</span>
         </div>
         <div className="flex items-center gap-2">
           <select
@@ -328,14 +361,14 @@ function PerfCard({ title, series, totals, days, onDaysChange, granularity, onGr
               const opt = RANGE_OPTIONS.find((o) => o.label === e.target.value)
               if (opt) onDaysChange(opt.days)
             }}
-            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+            className="text-xs border border-gray-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-gray-600 dark:text-slate-300 bg-white dark:bg-[#111a2e] dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300"
           >
             {RANGE_OPTIONS.map((o) => <option key={o.days}>{o.label}</option>)}
           </select>
           <select
             value={granularity}
             onChange={(e) => onGranularityChange?.(e.target.value)}
-            className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 text-gray-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-300"
+            className="text-xs border border-gray-200 dark:border-white/10 rounded-lg px-2.5 py-1.5 text-gray-600 dark:text-slate-300 bg-white dark:bg-[#111a2e] dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-300"
             aria-label="Chart granularity"
           >
             <option>Daily</option>
@@ -345,13 +378,13 @@ function PerfCard({ title, series, totals, days, onDaysChange, granularity, onGr
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mb-2">
         {legend.map((l) => (
-          <span key={l.label} className="flex items-center gap-1.5 text-[11px] text-gray-500">
+          <span key={l.label} className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-slate-400">
             {l.line
               ? <span className="w-3.5 h-[3px] rounded-full inline-block" style={{ background: l.color }} />
               : <span className="w-2 h-2 rounded-full inline-block" style={{ background: l.color }} />}
             {l.label}
             {l.value != null && (
-              <span className="font-semibold text-gray-800 ml-0.5">
+              <span className="font-semibold text-gray-800 dark:text-slate-100 ml-0.5">
                 {l.text ? l.value : fmt(l.value)}
               </span>
             )}
@@ -359,7 +392,7 @@ function PerfCard({ title, series, totals, days, onDaysChange, granularity, onGr
         ))}
       </div>
       {loading ? (
-        <div className="flex items-center justify-center h-56 text-xs text-gray-400">Loading…</div>
+        <div className="flex items-center justify-center h-56 text-xs text-gray-400 dark:text-slate-500">Loading…</div>
       ) : (
         <PerfChart series={series} />
       )}
@@ -415,9 +448,9 @@ function ProcessRouteCard({ requests, title = 'Active Process Route' }) {
   const steps = useMemo(() => chainToSteps(active), [active])
 
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm h-full flex flex-col">
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-5 shadow-sm h-full flex flex-col">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
+        <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100">{title}</h2>
         {requests.length > 0 && (
           <Link to="/tasks" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
         )}
@@ -426,13 +459,13 @@ function ProcessRouteCard({ requests, title = 'Active Process Route' }) {
         <select
           value={active?.key || ''}
           onChange={(e) => setSelKey(e.target.value)}
-          className="mb-4 w-full text-xs border border-gray-200 rounded-lg px-2.5 py-2 text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          className="mb-4 w-full text-xs border border-gray-200 dark:border-white/10 rounded-lg px-2.5 py-2 text-gray-700 dark:text-slate-200 bg-white dark:bg-[#111a2e] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-200"
         >
           {requests.map((r) => <option key={r.key} value={r.key}>{r.title} · {r.refId}</option>)}
         </select>
       )}
       {!active ? (
-        <div className="flex-1 flex items-center justify-center py-10 text-xs text-gray-400">No active processes</div>
+        <div className="flex-1 flex items-center justify-center py-10 text-xs text-gray-400 dark:text-slate-500">No active processes</div>
       ) : (
         <ol className="flex-1">
           {steps.map((st, i) => {
@@ -444,10 +477,10 @@ function ProcessRouteCard({ requests, title = 'Active Process Route' }) {
                   <StepGlyph kind={vis.icon} />
                 </span>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-gray-800 leading-tight">{st.title}</p>
+                  <p className="text-xs font-medium text-gray-800 dark:text-slate-100 leading-tight">{st.title}</p>
                   {st.current && <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100">In Progress</span>}
                 </div>
-                <p className="text-[10px] text-gray-400 mt-0.5">{st.sub}</p>
+                <p className="text-[10px] text-gray-400 dark:text-slate-500 mt-0.5">{st.sub}</p>
               </li>
             )
           })}
@@ -455,7 +488,7 @@ function ProcessRouteCard({ requests, title = 'Active Process Route' }) {
       )}
       {active && (
         <button onClick={() => navigate(`/tasks/${active.latestTaskId}`)}
-          className="mt-2 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">
+          className="mt-2 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition">
           View details
         </button>
       )}
@@ -476,25 +509,25 @@ const STATUS_BADGE = {
 const SLA_BADGE = {
   'On track': 'bg-emerald-50 text-emerald-600',
   'At risk': 'bg-amber-50 text-amber-600',
-  Breached: 'bg-rose-50 text-rose-600',
-  Done: 'bg-gray-100 text-gray-500',
+  Breached: 'bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300',
+  Done: 'bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-slate-400',
 }
 
 function RecentRequestsCard({ rows }) {
   const navigate = useNavigate()
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl shadow-sm flex flex-col">
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl shadow-sm flex flex-col">
       <div className="px-5 py-4 flex items-center justify-between border-b border-gray-100">
-        <h2 className="text-sm font-semibold text-gray-800">Recent Requests</h2>
+        <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100">Recent Requests</h2>
         <Link to="/tasks" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
       </div>
       {rows.length === 0 ? (
-        <div className="py-12 text-center text-xs text-gray-400">No requests yet</div>
+        <div className="py-12 text-center text-xs text-gray-400 dark:text-slate-500">No requests yet</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>
-              <tr className="text-[10px] uppercase tracking-wide text-gray-400 border-b border-gray-50">
+              <tr className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500 border-b border-gray-50">
                 <th className="px-5 py-2.5 font-semibold">Request ID</th>
                 <th className="px-3 py-2.5 font-semibold">Request Name</th>
                 <th className="px-3 py-2.5 font-semibold">Requested By</th>
@@ -505,19 +538,19 @@ function RecentRequestsCard({ rows }) {
             </thead>
             <tbody className="divide-y divide-gray-50">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-gray-50 cursor-pointer transition" onClick={() => navigate(`/tasks/${r.taskId}`)}>
-                  <td className="px-5 py-3 text-[11px] font-semibold text-gray-700 whitespace-nowrap">{r.refId}</td>
+                <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-white/5 cursor-pointer transition" onClick={() => navigate(`/tasks/${r.taskId}`)}>
+                  <td className="px-5 py-3 text-[11px] font-semibold text-gray-700 dark:text-slate-200 whitespace-nowrap">{r.refId}</td>
                   <td className="px-3 py-3">
-                    <p className="text-xs font-medium text-gray-800 truncate max-w-[180px]">{r.name}</p>
+                    <p className="text-xs font-medium text-gray-800 dark:text-slate-100 truncate max-w-[180px]">{r.name}</p>
                   </td>
-                  <td className="px-3 py-3 text-xs text-gray-600 truncate max-w-[120px]">{r.requestedBy}</td>
+                  <td className="px-3 py-3 text-xs text-gray-600 dark:text-slate-300 truncate max-w-[120px]">{r.requestedBy}</td>
                   <td className="px-3 py-3">
                     <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${STATUS_BADGE[r.status] || STATUS_BADGE['In Review']}`}>{r.status}</span>
                   </td>
                   <td className="px-3 py-3">
                     <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${SLA_BADGE[r.sla] || SLA_BADGE.Done}`}>{r.sla}</span>
                   </td>
-                  <td className="px-5 py-3 text-[10px] text-gray-400 text-right whitespace-nowrap">{timeAgo(r.updatedAt)}</td>
+                  <td className="px-5 py-3 text-[10px] text-gray-400 dark:text-slate-500 text-right whitespace-nowrap">{timeAgo(r.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -528,106 +561,29 @@ function RecentRequestsCard({ rows }) {
   )
 }
 
-// ---------- bottleneck insights (builder) ---------------------------------
-
-function BottleneckCard({ items }) {
-  return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm flex flex-col">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-semibold text-gray-800">Bottleneck Insights</h2>
-        <Link to="/analytics" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View all</Link>
-      </div>
-      {items.length === 0 ? (
-        <div className="py-8 text-center text-xs text-gray-400">No bottlenecks detected</div>
-      ) : (
-        <ul className="space-y-3 flex-1">
-          {items.map((it) => (
-            <li key={it.label} className="flex items-center gap-3">
-              <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${it.tint.bg}`}>
-                {it.icon ? <it.icon className={`w-4 h-4 ${it.tint.fg}`} /> : <IconFlame className={`w-4 h-4 ${it.tint.fg}`} />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-gray-800 truncate">{it.label}</p>
-                <p className="text-[10px] text-gray-400 truncate">{it.note}</p>
-              </div>
-              <span className="text-sm font-bold text-gray-900 whitespace-nowrap">{it.value}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Link to="/analytics" className="mt-4 block text-center text-xs font-medium text-indigo-600 hover:text-indigo-700">
-        View all insights
-      </Link>
-    </div>
-  )
-}
-
-// ---------- compliance score (builder) ------------------------------------
-
-function ComplianceCard({ score, breakdown }) {
-  const R = 38, C = 2 * Math.PI * R
-  const filled = (score / 100) * C
-  const dotColors = ['#22c55e', '#8b5cf6', '#f59e0b', '#0ea5e9']
-  return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-semibold text-gray-800">Compliance Score</h2>
-        <Link to="/audit-log" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">View details</Link>
-      </div>
-      <div className="flex items-center gap-5">
-        {/* Donut with big score inside */}
-        <div className="relative w-28 h-28 shrink-0">
-          <svg viewBox="0 0 100 100" className="w-28 h-28 -rotate-90">
-            <defs>
-              <linearGradient id="compl-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#22d3ee" />
-                <stop offset="100%" stopColor="#6366f1" />
-              </linearGradient>
-            </defs>
-            <circle cx="50" cy="50" r={R} fill="none" stroke="#f1f5f9" strokeWidth="10" />
-            <circle cx="50" cy="50" r={R} fill="none" stroke="url(#compl-grad)" strokeWidth="10" strokeLinecap="round"
-              strokeDasharray={`${filled} ${C - filled}`} />
-          </svg>
-          <span className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl font-bold text-gray-900 leading-none">{score}%</span>
-            <span className="text-[10px] text-gray-400 mt-1">{score >= 90 ? 'Excellent' : score >= 75 ? 'Good' : 'Needs work'}</span>
-          </span>
-        </div>
-        {/* Breakdown list — colored dots on the left, % on the right */}
-        <ul className="space-y-2 flex-1">
-          {breakdown.map((b, i) => (
-            <li key={b.label} className="flex items-center gap-2 text-xs">
-              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dotColors[i % dotColors.length] }} />
-              <span className="flex-1 text-gray-600 truncate">{b.label}</span>
-              <span className="font-semibold text-gray-800">{b.value}%</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {score >= 90 && (
-        <div className="mt-4 flex items-start gap-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-2">
-          <svg className="w-3.5 h-3.5 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-          <span>Your compliance score is in the top {Math.max(5, 100 - score)}% of organizations.</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
 // ---------- bottom mini-stats ---------------------------------------------
 
-function MiniStat({ icon: Icon, tint, label, value, delta, spark, sparkColor }) {
+function MiniStat({ icon: Icon, tint, label, value, delta, spark, sparkColor, iconFrom, iconTo }) {
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex items-center justify-between">
-        <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${tint.bg}`}>
-          <Icon className={`w-4 h-4 ${tint.fg}`} />
-        </span>
+        {iconFrom ? (
+          <span
+            className="w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-md"
+            style={{ background: `linear-gradient(135deg, ${iconFrom}, ${iconTo})`, boxShadow: `0 6px 14px -5px ${iconTo}99` }}
+          >
+            <Icon className="w-4 h-4" strokeWidth={2.4} />
+          </span>
+        ) : (
+          <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${tint.bg}`}>
+            <Icon className={`w-4 h-4 ${tint.fg}`} />
+          </span>
+        )}
         <Sparkline data={spark} color={sparkColor} width={72} height={28} />
       </div>
-      <p className="text-[11px] text-gray-500 mt-3">{label}</p>
+      <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-3">{label}</p>
       <div className="flex items-end justify-between">
-        <p className="text-xl font-bold text-gray-900">{value}</p>
+        <p className="text-xl font-bold text-gray-900 dark:text-slate-100">{value}</p>
         {delta != null && (
           <span className={`text-[10px] font-semibold ${delta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
             {delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}%
@@ -729,22 +685,22 @@ function RequestSummaryCard({ requests }) {
   ]), [requests])
   const total = segs.reduce((s, x) => s + x.value, 0)
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-800 mb-4">Request Summary</h2>
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-5 shadow-sm">
+      <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-4">Request Summary</h2>
       <div className="flex items-center gap-4">
         <DonutChart segments={segs} total={total} />
-        <ul className="space-y-1.5 text-xs text-gray-600 flex-1">
+        <ul className="space-y-1.5 text-xs text-gray-600 dark:text-slate-300 flex-1">
           {segs.map((s) => (
             <li key={s.label} className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
               <span className="flex-1">{s.label}</span>
-              <span className="text-gray-400 font-medium">{s.value}{total ? ` (${Math.round((s.value / total) * 100)}%)` : ''}</span>
+              <span className="text-gray-400 dark:text-slate-500 font-medium">{s.value}{total ? ` (${Math.round((s.value / total) * 100)}%)` : ''}</span>
             </li>
           ))}
         </ul>
       </div>
       <button onClick={() => navigate('/tasks')}
-        className="mt-4 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 transition">
+        className="mt-4 w-full py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition">
         View all requests
       </button>
     </div>
@@ -758,22 +714,22 @@ function NeedsAttentionCard({ rejected, approvals }) {
     ...approvals.map((t) => ({ key: `a-${t.id}`, title: (t.title || 'Task').replace(/\s*—\s*Approval Required\s*$/i, ''), note: 'Awaiting your approval', taskId: t.id, tone: 'amber' })),
   ]
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-800 mb-4">Needs Your Attention</h2>
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-5 shadow-sm">
+      <h2 className="text-sm font-semibold text-gray-800 dark:text-slate-100 mb-4">Needs Your Attention</h2>
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 text-center">
           <IconCheck className="w-6 h-6 text-emerald-500 mb-2" />
-          <p className="text-xs text-gray-400">You're all caught up</p>
+          <p className="text-xs text-gray-400 dark:text-slate-500">You're all caught up</p>
         </div>
       ) : (
         <ul className="space-y-2">
           {items.slice(0, 5).map((it) => (
             <li key={it.key}>
               <button onClick={() => navigate(`/tasks/${it.taskId}`)}
-                className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 transition">
+                className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition">
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${it.tone === 'rose' ? 'bg-rose-500' : 'bg-amber-400'}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-gray-800 truncate">{it.title}</p>
+                  <p className="text-xs font-medium text-gray-800 dark:text-slate-100 truncate">{it.title}</p>
                   <p className={`text-[10px] mt-0.5 ${it.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'}`}>{it.note}</p>
                 </div>
                 <span className="text-gray-300 text-xs">›</span>
@@ -807,27 +763,203 @@ function DashHeader({ name, role, user }) {
     scopeText = "Here's the latest on your requests today."
   }
 
+  const now = new Date()
+  const dateLabel = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
-      <div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="text-xl font-bold text-gray-900">{greeting}, {name}</h1>
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-            {designation}
-          </span>
+    <div className="mb-8 rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#111a2e] shadow-soft p-5 sm:p-6">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100 tracking-tight">Welcome back, {name}</h1>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-100 dark:border-blue-500/30">
+              {designation}
+            </span>
+          </div>
+          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">{greeting} · {dateLabel} — {scopeText}</p>
         </div>
-        <p className="text-sm text-gray-500 mt-0.5">{scopeText}</p>
+
+        {/* Employees use the single "New Request" button in the top bar (opens
+            the request picker); only builders get an in-page action here. */}
+        {role === 'builder' && (
+          <div className="flex items-center gap-2 shrink-0">
+            <Link to="/workflows/new"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] hover:-translate-y-0.5 text-white text-sm font-semibold shadow-sm shadow-blue-600/25 transition-all duration-200">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+              Create Workflow
+            </Link>
+            <Link to="/analytics"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-slate-200 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/10 hover:-translate-y-0.5 transition-all duration-200">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16" /></svg>
+              Export
+            </Link>
+          </div>
+        )}
       </div>
-      {/* Employees use the single "New Request" button in the top bar (opens
-          the request picker); only builders get an in-page action here. */}
-      {role === 'builder' && (
-        <Link to="/workflows/new"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition self-start">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-          Create Workflow
-        </Link>
-      )}
     </div>
+  )
+}
+
+// ---------- compact stat tile + bottom cards ------------------------------
+
+function StatTile({ icon: Icon, label, value, accent }) {
+  return (
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-[18px] p-4 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <div className="flex items-center gap-3">
+        <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+          style={{ backgroundColor: `${accent}1A`, color: accent }}>
+          <Icon className="w-4 h-4" strokeWidth={2.2} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] text-gray-500 dark:text-slate-400 truncate">{label}</p>
+          <p className="text-lg font-bold text-gray-900 dark:text-slate-100 leading-tight">{value}</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DashCard({ title, action, children }) {
+  return (
+    <div className="bg-white dark:bg-[#111a2e] border border-gray-100 dark:border-white/10 rounded-2xl p-5 shadow-soft">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold text-gray-800 dark:text-slate-100">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+const cardInitials = (name) => (name || '?').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?'
+
+// Pure helper (kept outside render) so segment offsets are computed without
+// mutating a render-scope variable.
+function donutArcs(segments, total) {
+  let offset = 0
+  return segments.map((seg) => {
+    const pct = (seg.value / total) * 100
+    const arc = { key: seg.label, color: seg.color, pct, offset }
+    offset += pct
+    return arc
+  })
+}
+
+function DonutMini({ segments, total }) {
+  const t = total || segments.reduce((s, x) => s + x.value, 0) || 1
+  const arcs = donutArcs(segments, t)
+  return (
+    <div className="relative w-28 h-28 shrink-0">
+      <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+        <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#f1f5f9" strokeWidth="3.6" />
+        {arcs.map((a) => (
+          <circle key={a.key} cx="18" cy="18" r="15.9155" fill="none" stroke={a.color}
+            strokeWidth="3.6" strokeDasharray={`${a.pct} ${100 - a.pct}`} strokeDashoffset={-a.offset} />
+        ))}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-lg font-bold text-gray-900 dark:text-slate-100 leading-none">{fmt(t)}</span>
+        <span className="text-[10px] text-gray-400 dark:text-slate-500">Total</span>
+      </div>
+    </div>
+  )
+}
+
+function TopWorkflowsCard({ items }) {
+  const max = Math.max(1, ...items.map((i) => i.count))
+  const colors = ['#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981']
+  return (
+    <DashCard title="Top Workflows" action={<Link to="/workflows" className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">View all</Link>}>
+      {items.length === 0 ? (
+        <p className="text-xs text-gray-400 dark:text-slate-500 py-8 text-center">No workflow activity yet.</p>
+      ) : (
+        <ul className="space-y-3.5">
+          {items.map((it, i) => (
+            <li key={it.label} className="flex items-center gap-3">
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
+              <span className="text-[13px] text-gray-700 dark:text-slate-200 truncate flex-1 min-w-0">{it.label}</span>
+              <span className="w-16 h-1.5 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden hidden sm:block">
+                <span className="block h-full rounded-full" style={{ width: `${(it.count / max) * 100}%`, backgroundColor: colors[i % colors.length] }} />
+              </span>
+              <span className="text-[13px] font-semibold text-gray-900 dark:text-slate-100 tabular-nums w-8 text-right">{it.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </DashCard>
+  )
+}
+
+function StatusDonutCard({ segments }) {
+  const total = segments.reduce((s, x) => s + x.value, 0)
+  return (
+    <DashCard title="Requests by Status">
+      <div className="flex items-center gap-4">
+        <DonutMini segments={segments} total={total} />
+        <ul className="flex-1 space-y-2 text-sm min-w-0">
+          {segments.map((s) => (
+            <li key={s.label} className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+              <span className="text-gray-600 dark:text-slate-300 flex-1 truncate">{s.label}</span>
+              <span className="font-semibold text-gray-900 dark:text-slate-100 tabular-nums">{fmt(s.value)}</span>
+              <span className="text-[11px] text-gray-400 dark:text-slate-500 w-9 text-right">{total ? Math.round((s.value / total) * 100) : 0}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </DashCard>
+  )
+}
+
+function RecentActivityCard({ rows }) {
+  return (
+    <DashCard title="Recent Activity" action={<Link to="/tasks" className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">View all</Link>}>
+      {rows.length === 0 ? (
+        <p className="text-xs text-gray-400 dark:text-slate-500 py-8 text-center">No recent activity.</p>
+      ) : (
+        <ul className="space-y-3.5">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-start gap-3">
+              <span className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 flex items-center justify-center text-[11px] font-semibold shrink-0">{cardInitials(r.requestedBy)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-gray-800 dark:text-slate-100 truncate"><span className="font-semibold">{r.requestedBy}</span> · {r.name}</p>
+                <p className="text-[11px] text-gray-400 dark:text-slate-500">{r.status} · {timeAgo(r.updatedAt)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </DashCard>
+  )
+}
+
+const DEADLINE_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+
+function UpcomingDeadlinesCard({ items }) {
+  return (
+    <DashCard title="Upcoming Deadlines" action={<Link to="/tasks" className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">View all</Link>}>
+      {items.length === 0 ? (
+        <p className="text-xs text-gray-400 dark:text-slate-500 py-8 text-center">No upcoming deadlines.</p>
+      ) : (
+        <ul className="space-y-3.5">
+          {items.map((it) => {
+            const d = it.due ? new Date(it.due) : null
+            return (
+              <li key={it.id} className="flex items-center gap-3">
+                <span className="w-10 shrink-0 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-center py-1 leading-tight">
+                  <span className="block text-[9px] font-bold">{d ? DEADLINE_MONTHS[d.getMonth()] : '--'}</span>
+                  <span className="block text-sm font-bold">{d ? d.getDate() : '--'}</span>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-gray-800 dark:text-slate-100 truncate">{it.title}</p>
+                  <p className="text-[11px] text-gray-400 dark:text-slate-500">{it.dueLabel}</p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </DashCard>
   )
 }
 
@@ -846,6 +978,7 @@ function BuilderDashboard() {
   const [activityRaw, setActivityRaw] = useState([])
   const [activityLoading, setActivityLoading] = useState(true)
   const [spark, setSpark] = useState([])
+  const [usersActive, setUsersActive] = useState(null)
 
   useEffect(() => {
     api.get('/api/analytics/summary').then((d) => setSummary(d.summary || d)).catch(() => {})
@@ -853,6 +986,8 @@ function BuilderDashboard() {
     api.get('/api/analytics/completion-time?months=7').then((d) => setCompletionSeries(d.series || [])).catch(() => {})
     // 14-day activity powers the KPI sparklines + deltas.
     api.get('/api/analytics/activity?days=14').then((d) => setSpark(d.series || [])).catch(() => {})
+    // Active-user count for the secondary stat row (best-effort).
+    api.get('/api/users?isActive=true&limit=1').then((d) => setUsersActive(d.total ?? null)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -942,76 +1077,6 @@ function BuilderDashboard() {
     updatedAt: r.latestAt,
   })), [allRequests])
 
-  // Bottleneck insights — 3 different lenses, matching the mockup:
-  //   1. Step with the most pending tasks (biggest queue)
-  //   2. Step with the longest avg completion time (slowest hand-offs)
-  //   3. Step with the most SLA breaches (at-risk approvals)
-  const bottlenecks = useMemo(() => {
-    const stepName = (t) => (t.title || t.workflow || t.department || 'Step')
-      .replace(/\s*—\s*Approval Required\s*$/i, '')
-      .trim() || 'Step'
-
-    const stats = new Map()
-    const now = Date.now()
-    for (const t of tasks) {
-      const key = stepName(t)
-      const s = stats.get(key) || { pending: 0, breaches: 0, timeSum: 0, timeN: 0 }
-      if (t.status === 'Pending' || t.status === 'Escalated') s.pending++
-      if (t.slaBreached) s.breaches++
-      const createdMs = t.createdAt ? new Date(t.createdAt).getTime() : null
-      if ((t.status === 'Approved' || t.status === 'Rejected') && createdMs && t._raw?.updatedAt) {
-        s.timeSum += Math.max(0, new Date(t._raw.updatedAt).getTime() - createdMs)
-        s.timeN++
-      } else if (t.status === 'Pending' && createdMs) {
-        // For still-open tasks, use time-since-created as a proxy for latency.
-        s.timeSum += Math.max(0, now - createdMs)
-        s.timeN++
-      }
-      stats.set(key, s)
-    }
-
-    const fmtDur = (ms) => {
-      if (!ms || ms <= 0) return '—'
-      const h = ms / 3600000
-      if (h < 1) return `${Math.round(h * 60)}m`
-      const hh = Math.floor(h), mm = Math.round((h - hh) * 60)
-      return mm ? `${hh}h ${mm}m` : `${hh}h`
-    }
-
-    const rows = [...stats.entries()].map(([label, s]) => ({
-      label, pending: s.pending, breaches: s.breaches,
-      avgMs: s.timeN ? s.timeSum / s.timeN : 0,
-    }))
-
-    const topPending = [...rows].sort((a, b) => b.pending - a.pending)[0]
-    const topSlow    = [...rows].sort((a, b) => b.avgMs - a.avgMs)[0]
-    const topRisk    = [...rows].sort((a, b) => b.breaches - a.breaches)[0]
-
-    const out = []
-    if (topPending?.pending)  out.push({ label: topPending.label, value: topPending.pending,        note: 'High pending tasks',     tint: { bg: 'bg-rose-50',   fg: 'text-rose-500'   }, icon: IconInbox })
-    if (topSlow?.avgMs)       out.push({ label: topSlow.label,    value: fmtDur(topSlow.avgMs),     note: 'Longer completion time', tint: { bg: 'bg-amber-50',  fg: 'text-amber-500'  }, icon: IconClock })
-    if (topRisk?.breaches)    out.push({ label: topRisk.label,    value: topRisk.breaches,          note: 'SLA at risk',            tint: { bg: 'bg-violet-50', fg: 'text-violet-500' }, icon: IconAlert })
-    return out
-  }, [tasks])
-
-  // Compliance score derived from SLA compliance + approval rate.
-  const compliance = useMemo(() => {
-    const sla = summary?.slaCompliance ?? 90
-    const approval = summary?.approvalRate ?? 90
-    const policy = Math.round((sla + approval) / 2)
-    const audit = Math.min(100, Math.round((sla + approval) / 2) + 2)
-    const score = Math.round((sla + approval + policy + audit) / 4)
-    return {
-      score,
-      breakdown: [
-        { label: 'Policy Adherence', value: policy },
-        { label: 'Approval Compliance', value: approval },
-        { label: 'SLA Compliance', value: sla },
-        { label: 'Audit Readiness', value: audit },
-      ],
-    }
-  }, [summary])
-
   const avgDays = useMemo(() => completionSeries.length ? completionSeries[completionSeries.length - 1]?.avgDays ?? null : null, [completionSeries])
   const approvalRate = useMemo(() => {
     if (approvalDist.length) {
@@ -1022,7 +1087,6 @@ function BuilderDashboard() {
     return summary?.approvalRate ?? 0
   }, [approvalDist, summary])
   const activeWorkflows = workflows.filter((w) => w.status === 'Active').length
-  const completedToday = spark.length ? (spark[spark.length - 1]?.completed ?? 0) : 0
 
   const fmtDuration = (days) => {
     if (days == null) return '—'
@@ -1032,18 +1096,65 @@ function BuilderDashboard() {
     return `${Math.round(hrs * 60)}m`
   }
 
-  const miniStats = [
-    { icon: IconTimer,  tint: { bg: 'bg-indigo-100/70', fg: 'text-indigo-600' }, label: 'Average Completion Time', value: fmtDuration(avgDays),  spark: perfSeries.map((r) => r.completed), sparkColor: '#6366f1' },
-    { icon: IconTarget, tint: { bg: 'bg-pink-100/70',   fg: 'text-pink-600'   }, label: 'Approval Rate',           value: `${approvalRate}%`,     spark: kpiValues.completed.spark,          sparkColor: '#ec4899' },
-    { icon: IconLayers, tint: { bg: 'bg-teal-100/70',   fg: 'text-teal-600'   }, label: 'Active Workflows',        value: fmt(activeWorkflows),   spark: kpiValues.progress.spark,           sparkColor: '#14b8a6' },
-    { icon: IconCheck,  tint: { bg: 'bg-violet-100/70', fg: 'text-violet-600' }, label: 'Tasks Completed Today',   value: fmt(completedToday),    spark: kpiValues.total.spark,              sparkColor: '#8b5cf6' },
+  // Top KPI row (6 cards) — add the Avg Completion Time card to the base set.
+  const kpiValuesFull = useMemo(() => ({
+    ...kpiValues,
+    avgtime: { value: fmtDuration(avgDays), delta: null, spark: perfSeries.map((r) => r.avgCompletionHours || 0) },
+  }), [kpiValues, avgDays, perfSeries])
+
+  // Secondary stat row (6 compact tiles).
+  const statRow = [
+    { icon: IconTarget,  label: 'Success Rate',       value: `${approvalRate}%`,                              iconFrom: '#34d399', iconTo: '#10b981', accent: '#10b981' },
+    { icon: IconClock,   label: 'On-Time Completion', value: `${summary?.slaCompliance ?? 0}%`,               iconFrom: '#38bdf8', iconTo: '#0ea5e9', accent: '#0ea5e9' },
+    { icon: IconLayers,  label: 'Active Workflows',   value: fmt(activeWorkflows),                            iconFrom: '#a78bfa', iconTo: '#8b5cf6', accent: '#8b5cf6' },
+    { icon: IconRefresh, label: 'Automations Run',    value: fmt(summary?.totalExecutions ?? 0),              iconFrom: '#fb923c', iconTo: '#f59e0b', accent: '#f59e0b' },
+    { icon: IconSend,    label: 'Users Active',       value: usersActive == null ? '—' : fmt(usersActive),    iconFrom: '#f472b6', iconTo: '#ec4899', accent: '#ec4899' },
+    { icon: IconAlert,   label: 'SLA Breaches',       value: fmt(summary?.slaBreaches ?? tasks.filter((t) => t.slaBreached).length), iconFrom: '#fb7185', iconTo: '#ef4444', accent: '#ef4444' },
   ]
+
+  // Requests-by-status donut segments (from the same counts as the KPI row).
+  const statusSegments = [
+    { label: 'Completed',       value: kpiValues.completed.value, color: '#10b981' },
+    { label: 'In Progress',     value: kpiValues.progress.value,  color: '#6366f1' },
+    { label: 'Pending Approval', value: kpiValues.pending.value,  color: '#f59e0b' },
+    { label: 'Overdue',         value: kpiValues.overdue.value,   color: '#ef4444' },
+  ].filter((s) => s.value > 0)
+
+  // Top workflows by task volume.
+  const topWorkflows = useMemo(() => {
+    const m = new Map()
+    for (const t of tasks) {
+      const name = (t.workflow || t.department || 'Standalone').trim() || 'Standalone'
+      m.set(name, (m.get(name) || 0) + 1)
+    }
+    return [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count).slice(0, 5)
+  }, [tasks])
+
+  // Nearest open requests by SLA due time.
+  const upcoming = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity
+    const now = Date.now()
+    return allRequests
+      .filter((r) => r.dueInMinutes != null && r.dueInMinutes > 0 && r.status !== 'Approved' && r.status !== 'Rejected')
+      .sort((a, b) => a.dueInMinutes - b.dueInMinutes)
+      .slice(0, 4)
+      .map((r) => {
+        const mins = r.dueInMinutes
+        const h = mins / 60
+        const dueLabel = mins < 60 ? `Due in ${Math.max(1, Math.round(mins))}m` : h < 24 ? `Due in ${Math.round(h)}h` : `Due in ${Math.round(h / 24)}d`
+        return { id: r.key, title: r.title, due: new Date(now + mins * 60000), dueLabel }
+      })
+  }, [allRequests])
 
   return (
     <AppShell>
       <DashHeader name={firstName} role="builder" user={user} />
       <div className="space-y-5">
-        <KpiRow values={kpiValues} />
+        <KpiRow values={kpiValuesFull} />
+
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+          {statRow.map((s) => <StatTile key={s.label} {...s} />)}
+        </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           <div className="xl:col-span-2">
@@ -1055,14 +1166,11 @@ function BuilderDashboard() {
           <ProcessRouteCard requests={allRequests} title="Active Process Route" />
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <RecentRequestsCard rows={recentRows} />
-          <BottleneckCard items={bottlenecks} />
-          <ComplianceCard score={compliance.score} breakdown={compliance.breakdown} />
-        </div>
-
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <TopWorkflowsCard items={topWorkflows} />
+          <StatusDonutCard segments={statusSegments} />
+          <RecentActivityCard rows={recentRows} />
+          <UpcomingDeadlinesCard items={upcoming} />
         </div>
       </div>
     </AppShell>
@@ -1123,10 +1231,10 @@ function EmployeeDashboard({ user }) {
   const submittedMonth = requests.filter((r) => isThisMonth(r.createdAt)).length
 
   const miniStats = [
-    { icon: IconTarget, tint: { bg: 'bg-emerald-50', fg: 'text-emerald-600' }, label: 'My Approval Rate', value: `${myApprovalRate}%`, delta: null, spark: kpiValues.completed.spark, sparkColor: '#10b981' },
-    { icon: IconClock, tint: { bg: 'bg-sky-50', fg: 'text-sky-600' }, label: 'Active Requests', value: fmt(activeCount), delta: null, spark: kpiValues.progress.spark, sparkColor: '#0ea5e9' },
-    { icon: IconSend, tint: { bg: 'bg-violet-50', fg: 'text-violet-600' }, label: 'Submitted (mo.)', value: fmt(submittedMonth), delta: null, spark: kpiValues.total.spark, sparkColor: '#8b5cf6' },
-    { icon: IconAlert, tint: { bg: 'bg-rose-50', fg: 'text-rose-600' }, label: 'Needs Attention', value: fmt(rejected.length + myApprovals.length), delta: null, spark: kpiValues.overdue.spark, sparkColor: '#ef4444' },
+    { icon: IconTarget, iconFrom: '#34d399', iconTo: '#10b981', label: 'My Approval Rate', value: `${myApprovalRate}%`, delta: null, spark: kpiValues.completed.spark, sparkColor: '#10b981' },
+    { icon: IconClock, iconFrom: '#38bdf8', iconTo: '#0ea5e9', label: 'Active Requests', value: fmt(activeCount), delta: null, spark: kpiValues.progress.spark, sparkColor: '#0ea5e9' },
+    { icon: IconSend, iconFrom: '#a78bfa', iconTo: '#8b5cf6', label: 'Submitted (mo.)', value: fmt(submittedMonth), delta: null, spark: kpiValues.total.spark, sparkColor: '#8b5cf6' },
+    { icon: IconAlert, iconFrom: '#fb7185', iconTo: '#ef4444', label: 'Needs Attention', value: fmt(rejected.length + myApprovals.length), delta: null, spark: kpiValues.overdue.spark, sparkColor: '#ef4444' },
   ]
 
   return (
@@ -1135,13 +1243,6 @@ function EmployeeDashboard({ user }) {
       <div className="space-y-5">
         <KpiRow values={kpiValues} />
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <div className="xl:col-span-2">
-            <RecentRequestsCard rows={recentRows} />
-          </div>
-          <ProcessRouteCard requests={requests} title="Track Status" />
-        </div>
-
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <RequestSummaryCard requests={requests} />
           <NeedsAttentionCard rejected={rejected} approvals={myApprovals} />
@@ -1149,6 +1250,13 @@ function EmployeeDashboard({ user }) {
 
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
           {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2">
+            <RecentRequestsCard rows={recentRows} />
+          </div>
+          <ProcessRouteCard requests={requests} title="Track Status" />
         </div>
       </div>
     </AppShell>
@@ -1164,11 +1272,8 @@ function IconRefresh(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" 
 function IconHourglass(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 3h12M6 21h12M8 3c0 4 3 5 4 7 1-2 4-3 4-7M8 21c0-4 3-5 4-7 1 2 4 3 4 7" /></svg> }
 function IconAlert(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg> }
 function IconLayers(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg> }
-function IconTimer(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="13" r="8" /><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4l2 2M9 2h6" /></svg> }
 function IconTarget(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></svg> }
 function IconSend(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg> }
-function IconFlame(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2s5 4 5 9a5 5 0 01-10 0c0-1.5.5-2.5 1-3 .5 1 1.5 1.5 2 1.5-1-2 2-5 2-7.5z" /></svg> }
-
 // ---------- role-routed page ----------------------------------------------
 
 function Dashboard() {

@@ -8,8 +8,8 @@ import { useEffect, useRef, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { api, toAbsoluteUrl } from '../utils/api'
 import { authStore, useUser, initials, ROLE_LABELS } from '../utils/auth'
-import { Button, Card, CardHeader, Badge, Field, Input, Select, Skeleton, Modal } from '../components/ui'
-import { IconUsers, IconMail, IconCheck, IconEdit } from '../components/icons'
+import { Button, Card, Badge, Field, Input, Select, Skeleton, Modal } from '../components/ui'
+import { IconUsers, IconMail, IconCheck, IconEdit, IconChevronDown } from '../components/icons'
 
 // Human-friendly employee identifier: use the stored one, else derive a stable
 // short code from the account id so every profile always shows an ID.
@@ -21,18 +21,50 @@ const toDateInput = (d) => {
   try { return new Date(d).toISOString().slice(0, 10) } catch { return '' }
 }
 
-function Row({ label, value, hint, loading }) {
+// Label-above-value cell — laid out in a responsive multi-column grid so the
+// full page width is used efficiently.
+function DetailItem({ label, value, hint, loading }) {
   return (
-    <div className="grid grid-cols-3 gap-4 py-3.5">
-      <dt className="text-sm text-gray-500">{label}</dt>
-      <dd className="col-span-2 text-sm text-gray-900 font-medium break-words">
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider">{label}</dt>
+      <dd className="mt-1 text-sm text-gray-900 dark:text-slate-100 font-medium break-words">
         {value || (
           loading
-            ? <Skeleton className="h-4 w-32" />
-            : <span className="text-gray-400 font-normal">{hint || 'Not set'}</span>
+            ? <Skeleton className="h-4 w-24" />
+            : <span className="text-gray-400 dark:text-slate-500 font-normal">{hint || 'Not set'}</span>
         )}
       </dd>
     </div>
+  )
+}
+
+// Reusable collapsible panel: clickable header (title + subtitle + rotating
+// chevron), keyboard operable, smooth height transition via grid-rows.
+function CollapsibleSection({ title, subtitle, defaultExpanded = false, actions, children }) {
+  const [open, setOpen] = useState(defaultExpanded)
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex items-center gap-3 pr-5">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex-1 min-w-0 flex items-center gap-3 px-5 py-4 text-left hover:bg-gray-50/60 dark:hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 rounded-l-[20px]"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</span>
+            {subtitle && <span className="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">{subtitle}</span>}
+          </span>
+          <IconChevronDown className={`w-4 h-4 text-gray-400 dark:text-slate-500 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {actions && <div className="shrink-0">{actions}</div>}
+      </div>
+      <div className={`grid transition-[grid-template-rows] duration-200 ease-in-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="overflow-hidden">
+          <div className="border-t border-gray-100 dark:border-white/10">{children}</div>
+        </div>
+      </div>
+    </Card>
   )
 }
 
@@ -199,36 +231,36 @@ function Profile() {
         </div>
       )}
 
-      <div className="max-w-2xl space-y-5 animate-slide-up">
-        {/* Identity header */}
+      <div className="space-y-5 animate-slide-up">
+        {/* Identity header — muted pastel banner */}
         <Card className="overflow-hidden">
-          <div className="h-20 bg-gradient-to-r from-indigo-500 via-violet-500 to-blue-500" />
+          <div className="h-20 bg-gradient-to-r from-indigo-100 via-violet-100 to-blue-100 dark:from-indigo-500/15 dark:via-violet-500/15 dark:to-blue-500/15" />
           <div className="px-6 pb-6">
-            <div className="flex items-end justify-between gap-4 -mt-8">
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 -mt-8">
               <div className="flex items-end gap-4 min-w-0">
                 {user?.avatar ? (
                   <img
                     src={toAbsoluteUrl(user.avatar)}
                     alt={user?.name || 'Profile photo'}
-                    className="w-20 h-20 rounded-2xl object-cover ring-4 ring-white shadow-pop shrink-0 bg-gray-100"
+                    className="w-20 h-20 rounded-2xl object-cover ring-4 ring-white dark:ring-[#111a2e] shadow-pop shrink-0 bg-gray-100"
                   />
                 ) : (
-                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-2xl font-bold ring-4 ring-white shadow-pop shrink-0">
+                  <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center text-2xl font-bold ring-4 ring-white dark:ring-[#111a2e] shadow-pop shrink-0">
                     {initials(user?.name)}
                   </div>
                 )}
                 <div className="min-w-0 pb-1">
-                  <h2 className="text-lg font-bold text-gray-900 tracking-tight truncate">{user?.name || 'Guest'}</h2>
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-slate-100 tracking-tight truncate">{user?.name || 'Guest'}</h2>
                   {user?.designation && (
-                    <p className="text-sm font-medium text-gray-600 truncate">{user.designation}</p>
+                    <p className="text-sm font-medium text-gray-600 dark:text-slate-300 truncate">{user.designation}</p>
                   )}
-                  <p className="text-sm text-gray-500 truncate flex items-center gap-1.5">
+                  <p className="text-sm text-gray-500 dark:text-slate-400 truncate flex items-center gap-1.5">
                     <IconMail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
                     {user?.email || ''}
                   </p>
                 </div>
               </div>
-              <Button variant="secondary" size="sm" icon={IconEdit} onClick={openEdit} className="mb-1 shrink-0">
+              <Button variant="secondary" size="sm" icon={IconEdit} onClick={openEdit} className="mb-1 shrink-0 self-start sm:self-auto">
                 Edit profile
               </Button>
             </div>
@@ -243,216 +275,199 @@ function Profile() {
           </div>
         </Card>
 
-        {/* Personal information */}
-        <Card>
-          <CardHeader title="Personal information" subtitle="Account details on record" />
-          <div className="px-5 pb-4">
-            <dl className="divide-y divide-gray-50">
-              <Row label="Full name" value={user?.name} loading={loading} />
-              <Row label="Employee ID" value={employeeCode(user)} loading={loading} />
-              <Row label="Designation" value={user?.designation} hint="Not set" loading={loading} />
-              <Row label="Email" value={user?.email} loading={loading} />
-              <Row label="Phone number" value={user?.phone} hint="Not set" loading={loading} />
-              <Row label="Role" value={roleLabel} loading={loading} />
-              <Row label="Department" value={user?.department} loading={loading} />
-              <Row label="Account status" value={user?.isActive === false ? 'Inactive' : 'Active'} loading={loading} />
-              <Row label="Joining date" value={joined} hint="Unknown" loading={loading} />
-              <Row label="Last login" value={lastLogin} hint="Never" loading={loading} />
-            </dl>
-          </div>
-        </Card>
-
-        {/* Out of office */}
-        <Card>
-          <CardHeader
-            title="Out of office"
-            subtitle="While you're away, new approvals assigned to you will be routed to your chosen delegate."
-            actions={
-              <button
-                type="button"
-                role="switch"
-                aria-checked={ooo.enabled}
-                onClick={toggleOoo}
-                disabled={oooSaving}
-                title={ooo.enabled ? 'Turn off' : 'Turn on'}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1 ${ooo.enabled ? 'bg-gradient-to-r from-indigo-600 to-violet-600' : 'bg-gray-300'}`}
-              >
-                <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${ooo.enabled ? 'translate-x-5' : 'translate-x-1'}`} />
-              </button>
-            }
-          />
-
-          {ooo.enabled && (
-            <div className="px-5 pb-5 space-y-4 animate-fade-in">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="From" hint="Optional">
-                  <Input
-                    type="date"
-                    value={ooo.from}
-                    onChange={(e) => setOoo((p) => ({ ...p, from: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Until" hint="Optional">
-                  <Input
-                    type="date"
-                    value={ooo.until}
-                    onChange={(e) => setOoo((p) => ({ ...p, until: e.target.value }))}
-                  />
-                </Field>
+        {/* Two-column layout to use the full page width */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-5">
+            {/* Personal information — expanded by default, multi-column grid */}
+            <CollapsibleSection title="Personal information" subtitle="Account details on record" defaultExpanded>
+              <div className="px-5 py-5">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
+                  <DetailItem label="Full name" value={user?.name} loading={loading} />
+                  <DetailItem label="Employee ID" value={employeeCode(user)} loading={loading} />
+                  <DetailItem label="Designation" value={user?.designation} hint="Not set" loading={loading} />
+                  <DetailItem label="Email" value={user?.email} loading={loading} />
+                  <DetailItem label="Phone number" value={user?.phone} hint="Not set" loading={loading} />
+                  <DetailItem label="Role" value={roleLabel} loading={loading} />
+                  <DetailItem label="Department" value={user?.department} loading={loading} />
+                  <DetailItem label="Account status" value={user?.isActive === false ? 'Inactive' : 'Active'} loading={loading} />
+                  <DetailItem label="Joining date" value={joined} hint="Unknown" loading={loading} />
+                  <DetailItem label="Last login" value={lastLogin} hint="Never" loading={loading} />
+                </dl>
               </div>
-              <Field label="Note" hint="Optional">
-                <Input
-                  type="text"
-                  value={ooo.note}
-                  onChange={(e) => setOoo((p) => ({ ...p, note: e.target.value }))}
-                  placeholder="e.g. On annual leave"
-                />
-              </Field>
+            </CollapsibleSection>
 
-              <Field label="Delegate">
-                <Select
-                  value={ooo.delegateId}
-                  onChange={(e) => setOoo((p) => ({ ...p, delegateId: e.target.value }))}
-                >
-                  <option value="">Select a delegate...</option>
-                  {activeUsers.filter(u => u._id !== user?._id).map(u => (
-                    <option key={u._id} value={u._id}>{u.name} ({u.email})</option>
-                  ))}
-                </Select>
-              </Field>
+            {/* Out of office — collapsed by default; toggle lives in the body */}
+            <CollapsibleSection
+              title="Out of office"
+              subtitle={ooo.enabled ? 'On — approvals routed to your delegate' : 'Off — you are receiving approvals as normal'}
+            >
+              <div className="px-5 py-5 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-gray-600 dark:text-slate-300">
+                    While you&apos;re away, new approvals assigned to you will be routed to your chosen delegate.
+                  </p>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={ooo.enabled}
+                    onClick={toggleOoo}
+                    disabled={oooSaving}
+                    title={ooo.enabled ? 'Turn off' : 'Turn on'}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1 ${ooo.enabled ? 'bg-gradient-to-r from-indigo-600 to-violet-600' : 'bg-gray-300 dark:bg-white/20'}`}
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${ooo.enabled ? 'translate-x-5' : 'translate-x-1'}`} />
+                  </button>
+                </div>
 
-              <div className={`rounded-xl border px-3.5 py-2.5 text-xs ${
-                ooo.delegateId
-                  ? 'border-gray-100 bg-gray-50 text-gray-600'
-                  : 'border-amber-200 bg-amber-50 text-amber-700'
-              }`}>
-                {ooo.delegateId
-                  ? 'Approvals will be routed to your selected delegate.'
-                  : 'You have no delegate set. Approvals will not be redirected. Please select a delegate.'}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Button variant="primary" size="md" loading={oooSaving} onClick={() => saveOoo()}>
-                  Save dates
-                </Button>
-                {oooMsg && (
-                  <span className={`inline-flex items-center gap-1 text-xs font-medium ${oooMsg === 'Saved' ? 'text-emerald-600' : 'text-gray-500'}`}>
-                    {oooMsg === 'Saved' && <IconCheck className="w-3.5 h-3.5" />}
-                    {oooMsg}
-                  </span>
+                {ooo.enabled && (
+                  <div className="space-y-4 animate-fade-in">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Field label="From" hint="Optional">
+                        <Input type="date" value={ooo.from} onChange={(e) => setOoo((p) => ({ ...p, from: e.target.value }))} />
+                      </Field>
+                      <Field label="Until" hint="Optional">
+                        <Input type="date" value={ooo.until} onChange={(e) => setOoo((p) => ({ ...p, until: e.target.value }))} />
+                      </Field>
+                    </div>
+                    <Field label="Note" hint="Optional">
+                      <Input type="text" value={ooo.note} onChange={(e) => setOoo((p) => ({ ...p, note: e.target.value }))} placeholder="e.g. On annual leave" />
+                    </Field>
+                    <Field label="Delegate">
+                      <Select value={ooo.delegateId} onChange={(e) => setOoo((p) => ({ ...p, delegateId: e.target.value }))}>
+                        <option value="">Select a delegate...</option>
+                        {activeUsers.filter((u) => u._id !== user?._id).map((u) => (
+                          <option key={u._id} value={u._id}>{u.name} ({u.email})</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <div className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                      ooo.delegateId
+                        ? 'border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-slate-300'
+                        : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
+                    }`}>
+                      {ooo.delegateId
+                        ? 'Approvals will be routed to your selected delegate.'
+                        : 'You have no delegate set. Approvals will not be redirected. Please select a delegate.'}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Button variant="primary" size="md" loading={oooSaving} onClick={() => saveOoo()}>Save dates</Button>
+                      {oooMsg && (
+                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${oooMsg === 'Saved' ? 'text-emerald-600' : 'text-gray-500 dark:text-slate-400'}`}>
+                          {oooMsg === 'Saved' && <IconCheck className="w-3.5 h-3.5" />}
+                          {oooMsg}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {!ooo.enabled && oooMsg && (
+                  <p className="text-xs text-gray-500 dark:text-slate-400">{oooMsg}</p>
                 )}
               </div>
-            </div>
-          )}
+            </CollapsibleSection>
+          </div>
 
-          {!ooo.enabled && oooMsg && (
-            <p className="px-5 pb-4 -mt-1 text-xs text-gray-500">{oooMsg}</p>
-          )}
-        </Card>
-
-        {/* Reporting manager */}
-        <Card>
-          <CardHeader title="Reporting manager" subtitle="Your direct line for approvals and escalations" />
-          <div className="px-5 pb-5">
-            {manager ? (
-              <PersonRow person={manager} avatarClass="bg-indigo-50 text-indigo-700" />
-            ) : loading ? (
-              <div className="flex items-center gap-3">
-                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                <div className="space-y-2 flex-1">
-                  <Skeleton className="h-3.5 w-40" />
-                  <Skeleton className="h-3 w-56" />
-                </div>
+          {/* Secondary column: reporting line */}
+          <div className="space-y-5">
+            <CollapsibleSection title="Reporting manager" subtitle="Your direct line for approvals and escalations">
+              <div className="px-5 py-5">
+                {manager ? (
+                  <PersonRow person={manager} avatarClass="bg-indigo-50 text-indigo-700" />
+                ) : loading ? (
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                    <div className="space-y-2 flex-1">
+                      <Skeleton className="h-3.5 w-40" />
+                      <Skeleton className="h-3 w-56" />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    No manager assigned yet. Ask an admin to set your reporting manager in the Admin Panel.
+                  </p>
+                )}
               </div>
-            ) : (
-              <p className="text-sm text-gray-500">
-                No manager assigned yet. Ask an admin to set your reporting manager in the Admin Panel.
-              </p>
-            )}
-          </div>
-        </Card>
+            </CollapsibleSection>
 
-        {/* HR partner */}
-        <Card>
-          <CardHeader title="Your HR partner" subtitle="Point of contact for people matters" />
-          <div className="px-5 pb-5">
-            {hr ? (
-              <PersonRow person={hr} avatarClass="bg-emerald-50 text-emerald-700" />
-            ) : loading ? (
-              <div className="flex items-center gap-3">
-                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                <div className="space-y-2 flex-1">
-                  <Skeleton className="h-3.5 w-40" />
-                  <Skeleton className="h-3 w-56" />
-                </div>
+            <CollapsibleSection title="Your HR partner" subtitle="Point of contact for people matters">
+              <div className="px-5 py-5">
+                {hr ? (
+                  <PersonRow person={hr} avatarClass="bg-emerald-50 text-emerald-700" />
+                ) : loading ? (
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                    <div className="space-y-2 flex-1">
+                      <Skeleton className="h-3.5 w-40" />
+                      <Skeleton className="h-3 w-56" />
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500 dark:text-slate-400">
+                    No HR partner assigned yet. Ask an admin to set your HR partner in the Admin Panel.
+                  </p>
+                )}
               </div>
-            ) : (
-              <p className="text-sm text-gray-500">
-                No HR partner assigned yet. Ask an admin to set your HR partner in the Admin Panel.
-              </p>
-            )}
-          </div>
-        </Card>
+            </CollapsibleSection>
 
-        {/* Direct reports */}
-        <Card>
-          <CardHeader
-            title="People reporting to you"
-            subtitle="Direct reports in your team"
-            actions={reports.length > 0 ? (
-              <Badge tone="gray">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</Badge>
-            ) : null}
-          />
-          <div className="px-5 pb-4">
-            {reports.length === 0 ? (
-              loading ? (
-                <div className="space-y-3 pb-1">
-                  {[0, 1].map((i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <Skeleton className="w-9 h-9 rounded-full shrink-0" />
-                      <div className="space-y-2 flex-1">
-                        <Skeleton className="h-3.5 w-36" />
-                        <Skeleton className="h-3 w-48" />
-                      </div>
+            <CollapsibleSection
+              title="People reporting to you"
+              subtitle="Direct reports in your team"
+              actions={reports.length > 0 ? (
+                <Badge tone="gray">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</Badge>
+              ) : null}
+            >
+              <div className="px-5 py-5">
+                {reports.length === 0 ? (
+                  loading ? (
+                    <div className="space-y-3">
+                      {[0, 1].map((i) => (
+                        <div key={i} className="flex items-center gap-3">
+                          <Skeleton className="w-9 h-9 rounded-full shrink-0" />
+                          <div className="space-y-2 flex-1">
+                            <Skeleton className="h-3.5 w-36" />
+                            <Skeleton className="h-3 w-48" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 pb-2 text-sm text-gray-500">
-                  <span className="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center shrink-0">
-                    <IconUsers className="w-4 h-4 text-gray-400" />
-                  </span>
-                  No one reports to you yet.
-                </div>
-              )
-            ) : (
-              <ul className="divide-y divide-gray-50">
-                {reports.map((r) => (
-                  <li key={r._id} className="flex items-center gap-3 py-3">
-                    <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-semibold shrink-0">
-                      {initials(r.name)}
+                  ) : (
+                    <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-slate-400">
+                      <span className="w-9 h-9 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 flex items-center justify-center shrink-0">
+                        <IconUsers className="w-4 h-4 text-gray-400" />
+                      </span>
+                      No one reports to you yet.
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-gray-900 truncate flex items-center gap-2">
-                        {r.name}
-                        {r.isActive === false && <Badge tone="gray">Inactive</Badge>}
-                      </p>
-                      <p className="text-xs text-gray-500 truncate">{r.email}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      {r.role?.name && (
-                        <Badge tone="brand">{ROLE_LABELS[r.role.name] || r.role.name}</Badge>
-                      )}
-                      {r.department && (
-                        <p className="text-[11px] text-gray-400 mt-1">{r.department}</p>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  )
+                ) : (
+                  <ul className="divide-y divide-gray-100 dark:divide-white/10">
+                    {reports.map((r) => (
+                      <li key={r._id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-semibold shrink-0">
+                          {initials(r.name)}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate flex items-center gap-2">
+                            {r.name}
+                            {r.isActive === false && <Badge tone="gray">Inactive</Badge>}
+                          </p>
+                          <p className="text-xs text-gray-500 dark:text-slate-400 truncate">{r.email}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          {r.role?.name && (
+                            <Badge tone="brand">{ROLE_LABELS[r.role.name] || r.role.name}</Badge>
+                          )}
+                          {r.department && (
+                            <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">{r.department}</p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </CollapsibleSection>
           </div>
-        </Card>
+        </div>
       </div>
 
       {/* Self-service edit — name, designation, phone and photo only. Role,

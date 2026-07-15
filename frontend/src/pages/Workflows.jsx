@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { useWorkflows, workflowsStore, WORKFLOW_CATEGORIES } from '../lib/workflowsStore'
@@ -13,8 +13,11 @@ import {
   Card,
   EmptyState,
   ConfirmModal,
+  Pagination,
 } from '../components/ui'
 import { IconPlus, IconEdit, IconTrash, IconWorkflows } from '../components/icons'
+
+const PER_PAGE = 10
 
 const categoryStyles = {
   HR: 'bg-pink-50 text-pink-700 ring-pink-600/10',
@@ -62,6 +65,12 @@ function Workflows() {
     })
   }, [workflows, search, categoryFilter, statusFilter])
 
+  // Client-side pagination (workflows are already loaded in the store).
+  const [page, setPage] = useState(1)
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to page 1 when the filtered set changes
+  useEffect(() => { setPage(1) }, [search, categoryFilter, statusFilter])
+  const pageItems = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
+
   // Status counts drive the segmented tabs (All / Active / Drafts / Paused).
   const counts = useMemo(() => ({
     all: workflows.length,
@@ -100,16 +109,21 @@ function Workflows() {
     {
       key: 'name',
       label: 'Workflow',
+      // Wider column + a subtle vertical divider separates "what the workflow
+      // is" (name + description) from its metadata columns.
+      className: 'border-r border-gray-100 dark:border-white/10',
+      cellClassName: 'border-r border-gray-100 dark:border-white/10 min-w-[240px] align-top',
       render: (w) => (
         <div className="min-w-0">
-          <p className="font-semibold text-gray-900">{w.name}</p>
-          {w.description && <p className="text-xs text-gray-500 mt-0.5">{w.description}</p>}
+          <p className="font-semibold text-gray-900 dark:text-slate-100">{w.name}</p>
+          {w.description && <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">{w.description}</p>}
         </div>
       ),
     },
     {
       key: 'category',
       label: 'Category',
+      cellClassName: 'align-top',
       render: (w) => (
         <span
           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 ring-inset ${
@@ -120,10 +134,12 @@ function Workflows() {
         </span>
       ),
     },
-    { key: 'steps', label: 'Steps', render: (w) => w.steps },
+    { key: 'steps', label: 'Steps', className: 'text-center', cellClassName: 'text-center align-top', render: (w) => w.steps },
     {
       key: 'status',
       label: 'Status',
+      className: 'text-center',
+      cellClassName: 'text-center align-top',
       render: (w) =>
         canCreate ? (
           <button
@@ -141,14 +157,16 @@ function Workflows() {
     {
       key: 'created',
       label: 'Created',
-      cellClassName: 'whitespace-nowrap text-xs text-gray-500',
+      cellClassName: 'whitespace-nowrap text-xs text-gray-500 dark:text-slate-400 align-top',
       render: (w) => formatDate(w.createdAt),
     },
     {
       key: 'actions',
       label: 'Actions',
+      className: 'text-center',
+      cellClassName: 'align-top',
       render: (w) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-center gap-1.5">
           {canEdit && (
             <Button
               size="xs"
@@ -254,13 +272,17 @@ function Workflows() {
           />
         </Card>
       ) : (
-        <Table
-          columns={columns}
-          rows={filtered}
-          rowKey={(w) => w.id}
-          onRowDoubleClick={canEdit ? openWorkflow : undefined}
-          className="animate-fade-in"
-        />
+        <>
+          <Table
+            columns={columns}
+            rows={pageItems}
+            rowKey={(w) => w.id}
+            onRowDoubleClick={canEdit ? openWorkflow : undefined}
+            zebra
+            className="animate-fade-in"
+          />
+          <Pagination totalItems={filtered.length} itemsPerPage={PER_PAGE} currentPage={page} onPageChange={setPage} />
+        </>
       )}
 
       <ConfirmModal

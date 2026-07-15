@@ -4,6 +4,13 @@
 
 const BASE = import.meta.env.VITE_API_URL ;
 
+// Dev aid: confirm which backend the browser is actually calling. If this logs
+// the Render URL when you expect localhost, the Vite dev server needs a restart
+// to pick up VITE_API_URL from .env.
+if (import.meta.env.DEV) {
+  console.log('[api] VITE_API_URL =', BASE)
+}
+
 // Exposed so components can turn a relative attachment URL ("/uploads/x.pdf")
 // returned by the API into an absolute, openable link.
 export const API_BASE = BASE
