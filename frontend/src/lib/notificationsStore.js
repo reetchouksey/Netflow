@@ -12,6 +12,15 @@ let inflight = null
 const listeners = new Set()
 const emit = () => { for (const l of listeners) l() }
 
+// "New notification" pub/sub — lets the UI pop a toast the moment a fresh unread
+// notification shows up in a poll. Real-time delivery here rides on the existing
+// 30s polling below (the app has no WebSocket/SSE layer); swapping in sockets
+// later would just mean calling emitNew() on the pushed payload instead.
+const knownIds = new Set()   // every notification id we've already seen
+let seeded = false           // first successful load only seeds — no backlog toast
+const newListeners = new Set()
+const emitNew = (n) => { for (const l of newListeners) l(n) }
+
 const fetchAll = async () => {
   if (inflight) return inflight
   inflight = (async () => {
@@ -20,6 +29,17 @@ const fetchAll = async () => {
       cache = (data.notifications || []).map(adaptNotification)
       unreadCount = data.unreadCount ?? cache.filter((n) => !n.read).length
       lastFetchedAt = Date.now()
+
+      // Unread notifications we haven't seen before = arrivals since last poll.
+      const fresh = cache.filter((n) => !n.read && !knownIds.has(n.id))
+      for (const n of cache) knownIds.add(n.id)
+      if (!seeded) {
+        // First load after (re)login: remember what's already there, don't toast it.
+        seeded = true
+      } else {
+        for (const n of fresh) emitNew(n)
+      }
+
       emit()
       return cache
     } finally {
@@ -56,10 +76,18 @@ export const notificationsStore = {
     unreadCount = 0
     emit()
   },
+  // Subscribe to freshly-arrived unread notifications (for on-screen toasts).
+  onNew(listener) {
+    newListeners.add(listener)
+    return () => newListeners.delete(listener)
+  },
   clear() {
     cache = []
     unreadCount = 0
     lastFetchedAt = 0
+    // Reset arrival tracking so the next login re-seeds without toasting backlog.
+    knownIds.clear()
+    seeded = false
     emit()
   }
 }

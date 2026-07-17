@@ -329,6 +329,14 @@ export default function AssistantWidget() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
+  // Allow other parts of the app (e.g. Help & Support → "Live Chat") to open
+  // this assistant panel via a global event.
+  useEffect(() => {
+    const openAssistant = () => setOpen(true)
+    window.addEventListener('netflow:assistant-open', openAssistant)
+    return () => window.removeEventListener('netflow:assistant-open', openAssistant)
+  }, [])
+
   // Stop listening when the panel closes, and clean up on unmount.
   useEffect(() => {
     if (!open && recognitionRef.current) {

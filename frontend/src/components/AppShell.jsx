@@ -19,12 +19,13 @@ import {
   Sun, Moon, MessageSquare,
   LayoutDashboard, ListChecks, FileText, Bell as BellIcon, Workflow as WorkflowIcon,
   BarChart3, GitBranch, Users as UsersIcon, ScrollText, Settings,
-  Sparkles,
+  Sparkles, ShieldCheck, Building2, LifeBuoy,
 } from 'lucide-react'
 import { Toaster } from './ui'
 import NewRequestModal from './NewRequestModal'
 import AssistantWidget from './AssistantWidget'
 import NotificationsBell from './NotificationsBell'
+import NotificationAlerts from './NotificationAlerts'
 import { useTheme } from '../lib/themeStore'
 
 // ---------- brand mark ----------------------------------------------------
@@ -63,9 +64,12 @@ const NAV_ICONS = {
   workflows: WorkflowIcon,
   analytics: BarChart3,
   routing: GitBranch,
-  admin: UsersIcon,
+  users: UsersIcon,
+  roles: ShieldCheck,
+  teams: Building2,
   audit: ScrollText,
   profile: Settings,
+  help: LifeBuoy,
 }
 
 function NavLink({ item, collapsed, badgeCount, onNavigate }) {
@@ -83,14 +87,14 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
       className={`group relative flex items-center gap-3 rounded-[14px] px-3 min-h-[48px] text-[13px] transition-all duration-200 ease-in-out ${collapsed ? 'justify-center' : ''} ${
         isActive
           ? 'font-semibold text-white bg-brand-500 shadow-[0_8px_18px_-8px_rgba(109,93,246,0.7)]'
-          : 'font-medium text-slate-300 hover:bg-brand-500 hover:text-white hover:font-semibold'
+          : 'font-medium text-gray-600 dark:text-slate-300 hover:bg-brand-500 hover:text-white hover:font-semibold'
       }`}
     >
       {isActive && !collapsed && (
         <span className="absolute -left-3 top-1/2 -translate-y-1/2 h-5 w-1 rounded-full bg-white" />
       )}
       <Icon
-        className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}
+        className={`w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105 ${isActive ? 'text-white' : 'text-gray-400 dark:text-slate-400 group-hover:text-white'}`}
         strokeWidth={2}
       />
       {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
@@ -101,7 +105,7 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
         </span>
       )}
       {collapsed && showBadge && (
-        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#0F172A]">
+        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#0F172A]">
           <span className="absolute inset-0 rounded-full bg-rose-500 animate-ping opacity-70" />
         </span>
       )}
@@ -109,30 +113,129 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
   )
 }
 
+// A top-level collapsible nav group. "Dashboard" is a navigable parent (its
+// label navigates + expands, the chevron only toggles) whose children render
+// with a tree connector; the other groups are category headers that toggle.
+function NavGroup({ group, collapsed, badges, onNavigate }) {
+  const { pathname } = useLocation()
+  const routes = [group.to, ...group.items.map((i) => i.to)].filter(Boolean)
+  const containsActive = routes.some((to) => pathname === to || pathname.startsWith(to + '/'))
+  const [open, setOpen] = useState(containsActive)
+
+  const badgeFor = (it) => (it.badge ? badges[it.badge] || 0 : 0)
+
+  // Collapsed rail: flatten to icon-only links (parent, then children).
+  if (collapsed) {
+    return (
+      <div className="mb-4 last:mb-0 space-y-1.5">
+        {group.to && (
+          <NavLink item={{ key: group.key, label: group.label, to: group.to, icon: group.icon }} collapsed badgeCount={0} onNavigate={onNavigate} />
+        )}
+        {group.items.map((it) => (
+          <NavLink key={it.key} item={it} collapsed badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+        ))}
+      </div>
+    )
+  }
+
+  const parentActive = group.to ? pathname === group.to : false
+  const ParentIcon = NAV_ICONS[group.key] || group.icon
+
+  return (
+    <div className="mb-4 last:mb-0">
+      {group.to ? (
+        // Navigable parent (Dashboard): link + separate chevron toggle.
+        <div
+          className={`group relative flex items-center rounded-[14px] pr-1 transition-all duration-200 ease-in-out ${
+            parentActive ? 'bg-brand-500 shadow-[0_8px_18px_-8px_rgba(109,93,246,0.7)]' : 'hover:bg-brand-500'
+          }`}
+        >
+          <Link
+            to={group.to}
+            onClick={() => { setOpen(true); onNavigate?.() }}
+            aria-current={parentActive ? 'page' : undefined}
+            className={`flex-1 min-w-0 flex items-center gap-3 pl-3 min-h-[48px] text-[13px] rounded-l-[14px] ${
+              parentActive ? 'font-semibold text-white' : 'font-medium text-gray-600 dark:text-slate-300 group-hover:text-white group-hover:font-semibold'
+            }`}
+          >
+            <ParentIcon className={`w-5 h-5 shrink-0 ${parentActive ? 'text-white' : 'text-gray-400 dark:text-slate-400 group-hover:text-white'}`} strokeWidth={2} />
+            <span className="flex-1 truncate">{group.label}</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={`${open ? 'Collapse' : 'Expand'} ${group.label}`}
+            aria-expanded={open}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+              parentActive ? 'text-white hover:bg-white/15' : 'text-gray-400 dark:text-slate-400 group-hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+            }`}
+          >
+            <IconChevronDown className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+      ) : (
+        // Category header: label + chevron, toggles only.
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="group w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
+        >
+          <span className="text-[10px] font-extrabold text-gray-500 dark:text-white/95 uppercase tracking-[0.14em]">{group.label}</span>
+          <IconChevronDown className={`w-3.5 h-3.5 text-gray-400 dark:text-white/80 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
+
+      <div className={`grid transition-[grid-template-rows] duration-200 ease-in-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="overflow-hidden">
+          {group.tree ? (
+            <ul className="mt-1 ml-[26px] pl-3 border-l border-gray-200 dark:border-white/10 space-y-1">
+              {group.items.map((it) => (
+                <li key={it.key} className="relative">
+                  <span className="absolute -left-3 top-1/2 -translate-y-1/2 w-3 h-px bg-gray-200 dark:bg-white/10" />
+                  <NavLink item={it} collapsed={false} badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="mt-1.5 space-y-1.5">
+              {group.items.map((it) => (
+                <li key={it.key}>
+                  <NavLink item={it} collapsed={false} badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleCollapse }) {
-  const sections = useMemo(() => getNavigation(user), [user])
+  const groups = useMemo(() => getNavigation(user), [user])
 
   return (
     <>
       {/* Sticky brand area */}
-      <div className={`h-20 flex items-center shrink-0 gap-2.5 border-b border-white/10 sticky top-0 z-10 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
+      <div className={`h-20 flex items-center shrink-0 gap-2.5 border-b border-gray-200 dark:border-white/10 sticky top-0 z-10 ${collapsed ? 'justify-center px-2' : 'px-4'}`}>
         {collapsed && onToggleCollapse ? (
           <button
             type="button"
             onClick={onToggleCollapse}
             title="Expand sidebar"
             aria-label="Expand sidebar"
-            className="w-9 h-9 rounded-2xl flex items-center justify-center hover:bg-white/10 transition group"
+            className="w-9 h-9 rounded-2xl flex items-center justify-center hover:bg-gray-100 dark:hover:bg-white/10 transition group"
           >
             <span className="group-hover:hidden"><SidebarLogo className="w-9 h-9" /></span>
-            <IconChevronLeft className="w-4 h-4 text-slate-300 rotate-180 hidden group-hover:block" />
+            <IconChevronLeft className="w-4 h-4 text-gray-500 dark:text-slate-300 rotate-180 hidden group-hover:block" />
           </button>
         ) : (
           <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0" onClick={onNavigate}>
             <SidebarLogo className="w-9 h-9" />
             <div className="leading-tight min-w-0">
-              <p className="text-white font-bold tracking-tight text-[15px]">NetFlow</p>
-              <p className="text-[10px] text-slate-400 mt-0.5 truncate">Workflow Automation</p>
+              <p className="text-gray-900 dark:text-white font-bold tracking-tight text-[15px]">NetFlow</p>
+              <p className="text-[10px] text-gray-400 dark:text-slate-400 mt-0.5 truncate">Workflow Automation</p>
             </div>
           </Link>
         )}
@@ -142,35 +245,36 @@ function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleC
             onClick={onToggleCollapse}
             title="Collapse sidebar"
             aria-label="Collapse sidebar"
-            className="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
+            className="ml-auto w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 dark:text-slate-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition shrink-0"
           >
             <IconChevronLeft className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      {/* Flat nav sections — scrollable, native scrollbar hidden. */}
-      <nav className="flex-1 px-3 py-4 mt-1 overflow-y-auto no-scrollbar">
-        {sections.map((section) => (
-          <div key={section.key} className="mb-6 last:mb-0">
-            {!collapsed && (
-              <p className="px-2.5 mb-2 text-[10px] font-bold text-slate-400/60 uppercase tracking-[0.14em]">{section.label}</p>
-            )}
-            <ul className="space-y-1.5">
-              {section.items.map((item) => (
-                <li key={item.key}>
-                  <NavLink
-                    item={item}
-                    collapsed={collapsed}
-                    badgeCount={item.badge ? badges[item.badge] || 0 : 0}
-                    onNavigate={onNavigate}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
+      {/* Collapsible nav groups — scrollable with a subtle styled scrollbar. */}
+      <nav className="flex-1 px-3 py-4 mt-1 overflow-y-auto sidebar-scroll">
+        {groups.map((group) => (
+          <NavGroup key={group.key} group={group} collapsed={collapsed} badges={badges} onNavigate={onNavigate} />
         ))}
       </nav>
+
+      {/* Need-help card — pinned above the bottom edge (expanded only). */}
+      {!collapsed && (
+        <div className="px-3 pb-4 shrink-0">
+          <div className="rounded-2xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-white/5 p-3.5">
+            <p className="text-[13px] font-semibold text-gray-800 dark:text-slate-100">Need help?</p>
+            <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">Check our documentation or contact support.</p>
+            <Link
+              to="/help"
+              onClick={onNavigate}
+              className="mt-2.5 inline-flex items-center gap-1.5 w-full justify-center rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-[12px] font-semibold px-3 py-2 transition-colors"
+            >
+              View documentation
+            </Link>
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -186,7 +290,7 @@ function Sidebar({ user, badges }) {
   })
 
   return (
-    <aside className={`${collapsed ? 'w-[76px]' : 'w-[260px]'} shrink-0 hidden lg:flex bg-[#0F172A] border-r border-white/10 text-slate-200 flex-col sticky top-0 h-screen transition-[width] duration-300 ease-out`}>
+    <aside className={`${collapsed ? 'w-[76px]' : 'w-[260px]'} shrink-0 hidden lg:flex bg-white dark:bg-[#0F172A] border-r border-gray-200 dark:border-white/10 text-gray-700 dark:text-slate-200 flex-col sticky top-0 h-screen transition-[width] duration-300 ease-out`}>
       <SidebarContent user={user} badges={badges} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
     </aside>
   )
@@ -197,12 +301,12 @@ function MobileSidebar({ user, badges, open, onClose }) {
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
       <div className="absolute inset-0 bg-gray-900/50 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
-      <div className="absolute left-0 top-0 h-full w-[260px] bg-[#0F172A] shadow-pop flex flex-col animate-fade-in text-slate-200">
+      <div className="absolute left-0 top-0 h-full w-[260px] bg-white dark:bg-[#0F172A] shadow-pop flex flex-col animate-fade-in text-gray-700 dark:text-slate-200">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-white/10 hover:text-white z-20"
+          className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-700 dark:hover:text-white z-20"
         >
           <IconClose className="w-4 h-4" />
         </button>
@@ -221,8 +325,16 @@ const TYPE_BADGE = {
   Page:     'bg-gray-100 text-gray-500',
 }
 
+// Flatten nav to a list of navigable entries (navigable group parents + items).
+function navEntries(user) {
+  return getNavigation(user).flatMap((g) => [
+    ...(g.to ? [{ key: g.key, label: g.label, to: g.to }] : []),
+    ...g.items,
+  ])
+}
+
 function pageResults(user) {
-  return getNavigation(user).flatMap((s) => s.items).map((it) => ({
+  return navEntries(user).map((it) => ({
     type: 'Page',
     id: it.to,
     label: it.label,
@@ -399,7 +511,7 @@ function TopBar({ user, onOpenMenu, onNewRequest }) {
   const showNewRequest = isEmployee(user)
   // Breadcrumb: current page label derived from the nav config.
   const crumb =
-    getNavigation(user).flatMap((s) => s.items).find(
+    navEntries(user).find(
       (it) => pathname === it.to || pathname.startsWith(it.to + '/')
     )?.label || 'Dashboard'
 
@@ -615,6 +727,10 @@ export default function AppShell({
 
       {/* Floating AI assistant — hidden automatically when no LLM is configured */}
       <AssistantWidget />
+
+      {/* Real-time notification toasts (bridges the store's new-notification
+          events to the toast stack) */}
+      <NotificationAlerts />
 
       {/* Global toast notifications */}
       <Toaster />
