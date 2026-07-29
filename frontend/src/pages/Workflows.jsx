@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
+import QuotaNotice from '../components/QuotaNotice'
 import { useWorkflows, workflowsStore, WORKFLOW_CATEGORIES } from '../lib/workflowsStore'
+import { useQuota } from '../lib/subscription'
 import { useUser } from '../utils/auth'
-import { canCreateWorkflow, canEditWorkflow } from '../utils/permissions'
+import { canCreateWorkflow, canEditWorkflow, scopedDepartment, canActOnDepartment } from '../utils/permissions'
 import {
   Button,
   StatusBadge,
@@ -14,6 +16,7 @@ import {
   EmptyState,
   ConfirmModal,
   Pagination,
+  toast,
 } from '../components/ui'
 import { IconPlus, IconEdit, IconTrash, IconWorkflows } from '../components/icons'
 
@@ -49,12 +52,21 @@ function Workflows() {
   const canCreate = canCreateWorkflow(me)
   const canEdit = canEditWorkflow(me)
   const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('All categories')
+  // Department managers default to their own department; admins see all.
+  const [categoryFilter, setCategoryFilter] = useState(() => scopedDepartment(me) || 'All categories')
   const [statusFilter, setStatusFilter] = useState('All status')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
+  // Department managers are hard-scoped to their own department; admins see all.
+  // This scoped base drives the table, counts, tabs and the summary line.
+  const scopedDept = scopedDepartment(me)
+  const scopedWorkflows = useMemo(
+    () => (scopedDept ? workflows.filter((w) => w.category === scopedDept) : workflows),
+    [workflows, scopedDept]
+  )
+
   const filtered = useMemo(() => {
-    return workflows.filter((w) => {
+    return scopedWorkflows.filter((w) => {
       const matchesSearch =
         !search.trim() ||
         w.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -63,7 +75,7 @@ function Workflows() {
       const matchesStatus = statusFilter === 'All status' || w.status === statusFilter
       return matchesSearch && matchesCat && matchesStatus
     })
-  }, [workflows, search, categoryFilter, statusFilter])
+  }, [scopedWorkflows, search, categoryFilter, statusFilter])
 
   // Client-side pagination (workflows are already loaded in the store).
   const [page, setPage] = useState(1)
@@ -71,13 +83,14 @@ function Workflows() {
   useEffect(() => { setPage(1) }, [search, categoryFilter, statusFilter])
   const pageItems = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
 
-  // Status counts drive the segmented tabs (All / Active / Drafts / Paused).
+  // Status counts drive the segmented tabs (All / Active / Drafts / Paused),
+  // scoped to the manager's department where applicable.
   const counts = useMemo(() => ({
-    all: workflows.length,
-    active: workflows.filter((w) => w.status === 'Active').length,
-    draft: workflows.filter((w) => w.status === 'Draft').length,
-    paused: workflows.filter((w) => w.status === 'Paused').length,
-  }), [workflows])
+    all: scopedWorkflows.length,
+    active: scopedWorkflows.filter((w) => w.status === 'Active').length,
+    draft: scopedWorkflows.filter((w) => w.status === 'Draft').length,
+    paused: scopedWorkflows.filter((w) => w.status === 'Paused').length,
+  }), [scopedWorkflows])
 
   const statusTabs = useMemo(() => [
     { key: 'All status', label: 'All', count: counts.all },
@@ -98,9 +111,21 @@ function Workflows() {
     if (canEdit) navigate(`/workflows/${w.id}/edit`)
   }
 
-  const subtitle = `${workflows.length} total · ${workflows.filter((w) => w.status === 'Active').length} active`
+  const subtitle = `${scopedWorkflows.length} total · ${scopedWorkflows.filter((w) => w.status === 'Active').length} active`
+
+  // The allowance covers every workflow in the workspace, not only the ones a
+  // department manager is scoped to.
+  const quota = useQuota('workflows', workflows.length)
+  const startNewWorkflow = () => {
+    if (quota.atLimit) {
+      toast.error(quota.blockedMessage)
+      return
+    }
+    navigate('/workflows/new')
+  }
+
   const actions = canCreate ? (
-    <Button icon={IconPlus} onClick={() => navigate('/workflows/new')}>
+    <Button icon={IconPlus} onClick={startNewWorkflow} title={quota.atLimit ? quota.blockedMessage : undefined}>
       New workflow
     </Button>
   ) : null
@@ -141,7 +166,7 @@ function Workflows() {
       className: 'text-center',
       cellClassName: 'text-center align-top',
       render: (w) =>
-        canCreate ? (
+        canCreate && canActOnDepartment(me, w.category) ? (
           <button
             type="button"
             onClick={() => workflowsStore.toggleStatus(w.id)}
@@ -165,37 +190,46 @@ function Workflows() {
       label: 'Actions',
       className: 'text-center',
       cellClassName: 'align-top',
-      render: (w) => (
-        <div className="flex items-center justify-center gap-1.5">
-          {canEdit && (
-            <Button
-              size="xs"
-              variant={w.status === 'Draft' ? 'primary' : 'secondary'}
-              icon={IconEdit}
-              onClick={() => navigate(`/workflows/${w.id}/edit`)}
-              title={w.status === 'Draft' ? 'Continue editing draft' : 'Edit workflow'}
-            >
-              {w.status === 'Draft' ? 'Continue' : 'Edit'}
-            </Button>
-          )}
-          {canCreate && (
-            <Button
-              size="xs"
-              variant="dangerGhost"
-              icon={IconTrash}
-              onClick={() => setDeleteTarget(w)}
-              title="Delete workflow permanently"
-              aria-label="Delete workflow permanently"
-            />
-          )}
-          {!canEdit && !canCreate && <span className="text-xs text-gray-300">—</span>}
-        </div>
-      ),
+      render: (w) => {
+        // Managers can only act on workflows in their own department; admins on all.
+        const actable = canActOnDepartment(me, w.category)
+        const lockedTitle = `Read-only — ${w.category} is outside your department`
+        return (
+          <div className="flex items-center justify-center gap-1.5">
+            {canEdit && (
+              <Button
+                size="xs"
+                variant={w.status === 'Draft' ? 'primary' : 'secondary'}
+                icon={IconEdit}
+                onClick={() => navigate(`/workflows/${w.id}/edit`)}
+                disabled={!actable}
+                title={!actable ? lockedTitle : (w.status === 'Draft' ? 'Continue editing draft' : 'Edit workflow')}
+              >
+                {w.status === 'Draft' ? 'Continue' : 'Edit'}
+              </Button>
+            )}
+            {canCreate && (
+              <Button
+                size="xs"
+                variant="dangerGhost"
+                icon={IconTrash}
+                onClick={() => setDeleteTarget(w)}
+                disabled={!actable}
+                title={!actable ? lockedTitle : 'Delete workflow permanently'}
+                aria-label="Delete workflow permanently"
+              />
+            )}
+            {!canEdit && !canCreate && <span className="text-xs text-gray-300">—</span>}
+          </div>
+        )
+      },
     },
   ]
 
   return (
     <AppShell title="Workflows" subtitle={subtitle} actions={actions}>
+      {canCreate && <QuotaNotice quota={quota} />}
+
       <div className="flex flex-col gap-3 mb-4 animate-fade-in">
         {/* Status sections — All / Active / Drafts / Paused */}
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-gray-100 border border-gray-200 self-start flex-wrap">
@@ -229,16 +263,19 @@ function Workflows() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search workflows..."
-            className="flex-1 max-w-xs"
+            className={scopedDept ? 'flex-1' : 'flex-1 max-w-xs'}
           />
-          <div className="w-full md:w-44">
-            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-              <option>All categories</option>
-              {WORKFLOW_CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </Select>
-          </div>
+          {/* Category filter is Admin-only. Managers are locked to their department. */}
+          {!scopedDept && (
+            <div className="w-full md:w-44">
+              <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                <option>All categories</option>
+                {WORKFLOW_CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
       </div>
 
@@ -264,7 +301,7 @@ function Workflows() {
             }
             action={
               workflows.length === 0 && canCreate ? (
-                <Button icon={IconPlus} onClick={() => navigate('/workflows/new')}>
+                <Button icon={IconPlus} onClick={startNewWorkflow}>
                   Create workflow
                 </Button>
               ) : null

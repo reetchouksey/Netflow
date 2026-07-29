@@ -10,6 +10,8 @@ import AppShell from '../components/AppShell'
 import { api } from '../utils/api'
 import { useUser, ROLE_LABELS } from '../utils/auth'
 import { canViewReports } from '../utils/permissions'
+import { isPlatformAdmin } from '../config/rbac'
+import PlatformDashboard from './platform/PlatformDashboard'
 import { useWorkflows } from '../lib/workflowsStore'
 import { useTasks } from '../lib/tasksStore'
 
@@ -287,10 +289,20 @@ function PerfChart({ series }) {
           const completedH = Math.max(0, H - padB - yCount(r.completed))
           const xStarted = cx(i) - barW - gap / 2
           const xCompleted = cx(i) + gap / 2
+          // A day with no runs still gets a mark on the baseline, so a quiet
+          // stretch reads as "nothing happened" rather than as a hole where the
+          // chart failed to draw.
+          const idle = r.started === 0 && r.completed === 0
           return (
             <g key={i} onMouseEnter={() => setHover(i)}>
-              <path d={roundedTopRect(xStarted, yCount(r.started), barW, startedH, 3)} fill="url(#grad-started)" />
-              <path d={roundedTopRect(xCompleted, yCount(r.completed), barW, completedH, 3)} fill="url(#grad-completed)" />
+              {idle ? (
+                <rect x={xStarted} y={H - padB - 2} width={barW * 2 + gap} height={2} rx={1} fill="#e2e8f0" />
+              ) : (
+                <>
+                  <path d={roundedTopRect(xStarted, yCount(r.started), barW, startedH, 3)} fill="url(#grad-started)" />
+                  <path d={roundedTopRect(xCompleted, yCount(r.completed), barW, completedH, 3)} fill="url(#grad-completed)" />
+                </>
+              )}
               <rect x={padL + bandW * i} y={padT} width={bandW} height={H - padT - padB} fill="transparent" />
               {i % labelStep === 0 && (
                 <text x={cx(i)} y={H - 12} textAnchor="middle" fontSize="9" fill="#94a3b8">{r.label}</text>
@@ -1243,13 +1255,13 @@ function EmployeeDashboard({ user }) {
       <div className="space-y-5">
         <KpiRow values={kpiValues} />
 
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        </div>
+
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <RequestSummaryCard requests={requests} />
           <NeedsAttentionCard rejected={rejected} approvals={myApprovals} />
-        </div>
-
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -1278,6 +1290,9 @@ function IconSend(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fil
 
 function Dashboard() {
   const user = useUser()
+  // The platform tier oversees tenants rather than a single organization, so it
+  // gets its own overview instead of the org-level builder/employee views.
+  if (isPlatformAdmin(user)) return <PlatformDashboard />
   return canViewReports(user) ? <BuilderDashboard /> : <EmployeeDashboard user={user} />
 }
 

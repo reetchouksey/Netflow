@@ -9,6 +9,8 @@ const roleSchema = new mongoose.Schema({
     required: true,
     unique: true,
     enum: [
+      // Platform tier sits above every organization (tenant oversight).
+      'Platform Super Admin',
       'Admin', 'CEO', 'Manager', 'HR', 'VP', 'Employee', 'Viewer',
       'Receiving Staff', 'Warehouse Manager', 'Accounts Officer', 'Brand Rep', 'Finance Approver'
     ]

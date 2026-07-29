@@ -12,6 +12,7 @@
 // roleGuard middleware — these checks only shape the UI.
 
 export const TIERS = Object.freeze({
+  PLATFORM: 'platform',
   ADMIN: 'admin',
   MANAGER: 'manager',
   EMPLOYEE: 'employee',
@@ -19,6 +20,7 @@ export const TIERS = Object.freeze({
 
 // Backend Role.name enum → access tier.
 const ROLE_TIER = Object.freeze({
+  'Platform Super Admin': TIERS.PLATFORM,
   Admin: TIERS.ADMIN,
   CEO: TIERS.MANAGER,
   Manager: TIERS.MANAGER,
@@ -61,6 +63,12 @@ export const PERMISSIONS = Object.freeze({
   MANAGE_ROLES: 'roles:manage',
   MANAGE_SETTINGS: 'settings:manage',
   VIEW_AUDIT_LOGS: 'audit:view',
+
+  // Platform tier only — tenant oversight above any single organization.
+  VIEW_PLATFORM: 'platform:view',
+  MANAGE_ORGANIZATIONS: 'organizations:manage',
+  MANAGE_PLANS: 'plans:manage',
+  MANAGE_BILLING: 'billing:manage',
 })
 
 const EMPLOYEE_PERMISSIONS = [
@@ -97,7 +105,21 @@ const ADMIN_PERMISSIONS = [
   PERMISSIONS.VIEW_AUDIT_LOGS,
 ]
 
+// The platform tier is deliberately NOT a superset of Admin: it operates above
+// individual organizations, so it gets tenant oversight instead of the
+// org-level workspace (tasks, forms, workflows, user administration).
+const PLATFORM_PERMISSIONS = [
+  PERMISSIONS.VIEW_DASHBOARD,
+  PERMISSIONS.VIEW_NOTIFICATIONS,
+  PERMISSIONS.VIEW_PROFILE,
+  PERMISSIONS.VIEW_PLATFORM,
+  PERMISSIONS.MANAGE_ORGANIZATIONS,
+  PERMISSIONS.MANAGE_PLANS,
+  PERMISSIONS.MANAGE_BILLING,
+]
+
 const TIER_PERMISSIONS = Object.freeze({
+  [TIERS.PLATFORM]: new Set(PLATFORM_PERMISSIONS),
   [TIERS.ADMIN]: new Set(ADMIN_PERMISSIONS),
   [TIERS.MANAGER]: new Set(MANAGER_PERMISSIONS),
   [TIERS.EMPLOYEE]: new Set(EMPLOYEE_PERMISSIONS),
@@ -131,11 +153,13 @@ export function hasAnyPermission(user, permissions = []) {
   return permissions.some((p) => hasPermission(user, p))
 }
 
+export const isPlatformAdmin = (user) => getTier(user) === TIERS.PLATFORM
 export const isAdmin = (user) => getTier(user) === TIERS.ADMIN
 export const isManager = (user) => getTier(user) === TIERS.MANAGER
 export const isEmployee = (user) => getTier(user) === TIERS.EMPLOYEE
 
 export const TIER_LABELS = Object.freeze({
+  [TIERS.PLATFORM]: 'Platform Super Admin',
   [TIERS.ADMIN]: 'Administrator',
   [TIERS.MANAGER]: 'Manager',
   [TIERS.EMPLOYEE]: 'Employee',

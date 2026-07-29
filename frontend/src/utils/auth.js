@@ -110,6 +110,7 @@ export const initials = (name) => {
 }
 
 export const ROLE_LABELS = {
+  'Platform Super Admin': 'Platform Super Admin',
   Admin: 'Workflow Admin',
   Manager: 'Manager',
   HR: 'HR',

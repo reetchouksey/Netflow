@@ -386,15 +386,14 @@ router.get('/activity', async (req, res, next) => {
       entry.avgCompletionHours = Number(((row.avgMs || 0) / 3600000).toFixed(2))
     }
 
-    // Overwrite today's live values with real-time counts so executions that
-    // started before the window still appear on today's bar.
-    const todayEntry = dayMap.get(todayIst)
-    if (todayEntry) {
-      todayEntry.inProgress = Math.max(todayEntry.inProgress, liveRunning)
-      todayEntry.onHold     = Math.max(todayEntry.onHold,     livePaused)
-    }
-
-    return sendSuccess(res, { series: [...dayMap.values()] })
+    // Live totals are reported alongside the series, not folded into today's
+    // entry. Every in-flight execution ever started would otherwise land on
+    // today's bar, spiking it far above any real day's volume and flattening the
+    // rest of the chart against the axis.
+    return sendSuccess(res, {
+      series: [...dayMap.values()],
+      live: { running: liveRunning, paused: livePaused, asOf: todayIst },
+    })
   } catch (err) {
     next(err)
   }

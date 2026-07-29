@@ -5,7 +5,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import AppShell from '../components/AppShell'
+import QuotaNotice from '../components/QuotaNotice'
 import { api } from '../utils/api'
+import { useQuota } from '../lib/subscription'
 import { useUser, DEPARTMENTS } from '../utils/auth'
 import { canManageUsers } from '../utils/permissions'
 import {
@@ -24,6 +26,7 @@ import {
   EmptyState,
   SkeletonRows,
   SkeletonCards,
+  toast,
 } from '../components/ui'
 
 const PER_PAGE = 10
@@ -94,7 +97,7 @@ function FormError({ children }) {
 
 // ---------- create-user dialog ------------------------------------------
 
-function CreateUserDialog({ roles, managers, hrPeople, onClose, onCreated }) {
+function CreateUserDialog({ roles, managers, hrPeople, seatQuota, onClose, onCreated }) {
   const sortedRoles = useMemo(() => sortRoles(roles), [roles])
   const defaultRoleId =
     sortedRoles.find((r) => r.name === 'Employee')?._id ||
@@ -131,6 +134,12 @@ function CreateUserDialog({ roles, managers, hrPeople, onClose, onCreated }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    // Re-checked on submit in case the last free seat was taken while this
+    // dialog sat open.
+    if (seatQuota?.atLimit) {
+      setError(seatQuota.blockedMessage)
+      return
+    }
     if (!form.name.trim() || !form.email.trim()) {
       setError('Name and email are required')
       return
@@ -570,6 +579,10 @@ function AdminPanel() {
 
   const isAdmin = canManageUsers(me)
 
+  // Every account holds a licensed seat, so the plan's user allowance caps how
+  // many people can be invited into the workspace.
+  const seatQuota = useQuota('users', users.length)
+
   // ---------- load ----------
   const loadUsers = async () => {
     try {
@@ -733,12 +746,24 @@ function AdminPanel() {
     )
   }
 
+  const openCreate = () => {
+    if (seatQuota.atLimit) {
+      toast.error(seatQuota.blockedMessage)
+      return
+    }
+    setCreateOpen(true)
+  }
+
   const actions = (
     <Button
       icon={IconPlus}
-      onClick={() => setCreateOpen(true)}
+      onClick={openCreate}
       disabled={roles.length === 0}
-      title={roles.length === 0 ? 'Role catalogue is empty — seed roles first' : undefined}
+      title={
+        roles.length === 0
+          ? 'Role catalogue is empty — seed roles first'
+          : seatQuota.atLimit ? seatQuota.blockedMessage : undefined
+      }
     >
       Invite user
     </Button>
@@ -884,6 +909,8 @@ function AdminPanel() {
         </div>
       )}
 
+      {!loading && <QuotaNotice quota={seatQuota} />}
+
       {/* Summary stats — purely derived from the fetched list */}
       {loading ? (
         <SkeletonCards count={4} className="mb-5" />
@@ -962,7 +989,7 @@ function AdminPanel() {
                   <Button
                     icon={IconPlus}
                     size="sm"
-                    onClick={() => setCreateOpen(true)}
+                    onClick={openCreate}
                     disabled={roles.length === 0}
                   >
                     Invite user
@@ -987,6 +1014,7 @@ function AdminPanel() {
           roles={roles}
           managers={managerOptions}
           hrPeople={hrOptions}
+          seatQuota={seatQuota}
           onClose={() => setCreateOpen(false)}
           onCreated={handleCreated}
         />

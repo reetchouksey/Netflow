@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { workflowsStore, WORKFLOW_CATEGORIES } from '../lib/workflowsStore'
+import { workflowsStore, useWorkflows, WORKFLOW_CATEGORIES } from '../lib/workflowsStore'
 import { useForms } from '../lib/formsStore'
+import { useQuota } from '../lib/subscription'
 import { api } from '../utils/api'
 import AppShell from '../components/AppShell'
+import QuotaNotice from '../components/QuotaNotice'
 import { Button, Card, Badge, StatusBadge, Field, Input, Textarea, Select, Modal, ConfirmModal, toast } from '../components/ui'
 import { IconCheck, IconChevronLeft, IconChevronRight, IconClose, IconWorkflows, IconAlert, IconEdit, IconExternal } from '../components/icons'
 import NodeTypesSidebar from './WorkflowCanvas/NodeTypesSidebar'
@@ -946,6 +948,8 @@ function NewWorkflow() {
   const { id: editId } = useParams()
   const isEditMode = !!editId
   const forms = useForms()
+  // Editing an existing workflow consumes nothing new, so only creates are capped.
+  const quota = useQuota('workflows', useWorkflows().length)
   // Edit mode starts at the canvas (step 2); create mode starts at template picker (step 1).
   const [step, setStep] = useState(isEditMode ? 2 : 1)
   const [publishing, setPublishing] = useState(false)
@@ -1158,6 +1162,13 @@ function NewWorkflow() {
   // bypasses the same-name guard after the user confirms.
   const persist = async ({ publish, allowDuplicate = false }) => {
     setPublishError('')
+    // Catches anyone who reached the builder directly by URL while the
+    // workspace is already at its plan's workflow allowance.
+    if (!isEditMode && quota.atLimit) {
+      setPublishError(quota.blockedMessage)
+      toast.error(quota.blockedMessage)
+      return
+    }
     if (!requireName()) return
     if (publish) {
       const issues = graphIssues(data.nodes, data.connections)
@@ -1257,6 +1268,8 @@ function NewWorkflow() {
       actions={nameActions}
       mainClass="flex-1 flex flex-col min-h-0 p-4 sm:p-6 overflow-y-auto"
     >
+      {!isEditMode && quota.atLimit && <QuotaNotice quota={quota} className="mb-3 shrink-0" />}
+
       <StepIndicator current={step} />
 
       <div className={`flex-1 ${step === 2 && !fullscreen ? 'min-h-0 flex flex-col py-4' : 'py-6'}`}>

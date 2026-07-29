@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
-import { formsStore } from '../lib/formsStore'
+import QuotaNotice from '../components/QuotaNotice'
+import { formsStore, useForms } from '../lib/formsStore'
 import { FORM_TEMPLATES } from '../lib/formTemplates'
+import { useQuota } from '../lib/subscription'
 import { api } from '../utils/api'
 import { fieldMaxMb, MAX_UPLOAD_MB } from '../utils/uploads'
-import { Button, Card, Field, Input, Select, Modal, EmptyState } from '../components/ui'
+import { Button, Card, Field, Input, Select, Modal, EmptyState, toast } from '../components/ui'
 import {
   IconEye,
   IconCheck,
@@ -761,6 +763,9 @@ function NewForm() {
   const [searchParams] = useSearchParams()
   const isEditMode = !!editId
 
+  // Editing an existing form consumes nothing new, so only creates are capped.
+  const quota = useQuota('forms', useForms().length)
+
   // How the builder was opened from the "New form" chooser:
   //   ?template=<id> → seed a ready-made template
   //   ?ai=1          → start blank and focus the AI prompt box
@@ -987,6 +992,12 @@ function NewForm() {
   const [saving, setSaving] = useState(false)
 
   const persist = async (status) => {
+    // Catches anyone who reached the builder directly by URL while the
+    // workspace is already at its plan's form allowance.
+    if (!isEditMode && quota.atLimit) {
+      toast.error(quota.blockedMessage)
+      return
+    }
     if (!name.trim()) {
       window.alert('Give the form a name first.')
       return
@@ -1067,6 +1078,8 @@ function NewForm() {
       }
       mainClass="flex-1 flex flex-col p-4 sm:p-6 overflow-hidden"
     >
+      {!isEditMode && quota.atLimit && <QuotaNotice quota={quota} className="mb-3 shrink-0" />}
+
       <div className="flex-1 flex gap-4 xl:gap-5 min-h-0 animate-fade-in">
         <FieldPalette onAdd={(type) => addField(type, true)} />
 
