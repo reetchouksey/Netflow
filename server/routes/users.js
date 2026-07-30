@@ -167,6 +167,57 @@ router.put('/me/out-of-office', protect, async (req, res, next) => {
   }
 })
 
+// PUT /api/users/me/notification-preferences
+// Self-service delivery channels for workflow notifications. Switching a
+// channel off suppresses it at the source: in-app in utils/createNotification,
+// email in utils/emailService. Declared before /:id so "me" isn't captured
+// as an id.
+router.put('/me/notification-preferences', protect, async (req, res, next) => {
+  try {
+    const { email, inApp } = req.body || {}
+    if (typeof email !== 'boolean' || typeof inApp !== 'boolean') {
+      return sendError(
+        res,
+        'Both email and inApp must be true or false',
+        'INVALID_PREFERENCES',
+        400
+      )
+    }
+
+    const notificationPreferences = { email, inApp }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { notificationPreferences },
+      { new: true, runValidators: true }
+    )
+      .select('-password')
+      .populate('role')
+      .populate({ path: 'managerId', select: 'name email department', populate: { path: 'role', select: 'name' } })
+      .populate({ path: 'hrId', select: 'name email department', populate: { path: 'role', select: 'name' } })
+      .populate({ path: 'outOfOffice.delegateId', select: 'name email department' })
+      .lean()
+
+    if (!user) return sendError(res, 'User not found', 'USER_NOT_FOUND', 404)
+
+    const channels = [email && 'email', inApp && 'in-app'].filter(Boolean)
+
+    writeAuditLog({
+      action: 'user_updated',
+      performedBy: req.user._id,
+      targetEntity: `User: ${user.name}`,
+      department: user.department,
+      ipAddress: req.ip,
+      detail: `${user.name} set notifications to ${channels.length ? channels.join(' + ') : 'none'}`,
+      metadata: { userId: String(user._id), self: true, notificationPreferences }
+    })
+
+    return sendSuccess(res, { user })
+  } catch (err) {
+    next(err)
+  }
+})
+
 // PUT /api/users/me
 // Self-service profile update. A user may edit ONLY their own safe fields
 // (name, phone, designation, avatar). Role, department, status, manager and

@@ -4,6 +4,8 @@
 
 const nodemailer = require('nodemailer')
 
+const User = require('../models/User')
+
 const transporter = nodemailer.createTransport({
   host: process.env.MAILTRAP_HOST,
   port: Number(process.env.MAILTRAP_PORT) || 2525,
@@ -13,7 +15,29 @@ const transporter = nodemailer.createTransport({
   }
 })
 
-const sendMail = async ({ to, subject, text }) => {
+// Recipients who switched the email channel off in their profile stop getting
+// workflow mail. Addresses that belong to no account (external form
+// submitters) and accounts with no saved preference still receive it.
+const wantsEmail = async (address) => {
+  try {
+    const recipient = await User.findOne({ email: String(address || '').toLowerCase().trim() })
+      .select('notificationPreferences')
+      .lean()
+    return recipient?.notificationPreferences?.email !== false
+  } catch (err) {
+    console.error('Notification preference lookup failed:', err.message)
+    return true
+  }
+}
+
+// ignorePreferences is for account mail the user must always get (credentials),
+// as opposed to workflow updates they can opt out of.
+const sendMail = async ({ to, subject, text, ignorePreferences = false }) => {
+  if (!ignorePreferences && !(await wantsEmail(to))) {
+    console.log(`Email skipped — recipient opted out: ${to}`)
+    return
+  }
+
   await transporter.sendMail({
     from: `"${process.env.SENDER_NAME}" <${process.env.SENDER_EMAIL}>`,
     to,
@@ -78,6 +102,7 @@ const sendTaskAssignedEmail = ({ to, assigneeName, taskTitle, submittedBy, dueDa
 
 const sendWelcomeEmail = ({ to, name, tempPassword }) => {
   return sendMail({
+    ignorePreferences: true,
     to,
     subject: 'Welcome to NetFlow',
     text:

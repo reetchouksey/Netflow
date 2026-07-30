@@ -7,7 +7,7 @@
 // parent (its own page) that also expands to reveal child links; the other
 // three are category groups whose header only toggles expand/collapse.
 
-import { PERMISSIONS, hasPermission } from './rbac'
+import { PERMISSIONS, hasPermission, isPlatformAdmin } from './rbac'
 import { isApprover } from '../utils/permissions'
 import {
   IconDashboard,
@@ -22,6 +22,20 @@ import {
   IconRouting,
   IconShield,
 } from '../components/icons'
+
+// Notifications is placed differently per tier: the Platform Super Admin gets
+// it as its own top-level entry directly below Dashboard, while everyone else
+// finds it nested inside the Dashboard tree. Defined once, mounted in both
+// places behind complementary `visibleFor` guards.
+const ALERTS = {
+  key: 'alerts',
+  label: 'Notifications',
+  to: '/notifications',
+  icon: IconBell,
+  permission: PERMISSIONS.VIEW_NOTIFICATIONS,
+  badge: 'unread',
+  color: '#F59E0B',
+}
 
 // Each item carries a `color` (hex) used for its active-state accent. Icons are
 // re-mapped to Lucide in the sidebar by key; these are fallbacks.
@@ -45,8 +59,11 @@ const NAV_GROUPS = [
         color: '#3B82F6',
       },
       { key: 'forms', label: 'Forms', to: '/forms', icon: IconForms, permission: PERMISSIONS.VIEW_FORMS, color: '#FFB547' },
+      { ...ALERTS, visibleFor: (u) => !isPlatformAdmin(u) },
     ],
   },
+  // Standalone entry directly below Dashboard — Platform Super Admin only.
+  { ...ALERTS, items: [], visibleFor: isPlatformAdmin },
   // Platform tier (tenant oversight). These are permission-gated, so nobody
   // inside a single organization ever sees them.
   {
@@ -73,18 +90,6 @@ const NAV_GROUPS = [
     to: '/platform/billing',
     icon: IconAnalytics,
     permission: PERMISSIONS.MANAGE_BILLING,
-    color: '#F59E0B',
-    items: [],
-  },
-  {
-    // Standalone top-level entry: no children, so the sidebar renders it as a
-    // single link (with its unread badge) rather than a collapsible group.
-    key: 'alerts',
-    label: 'Notifications',
-    to: '/notifications',
-    icon: IconBell,
-    permission: PERMISSIONS.VIEW_NOTIFICATIONS,
-    badge: 'unread',
     color: '#F59E0B',
     items: [],
   },
@@ -117,14 +122,19 @@ const NAV_GROUPS = [
   },
 ]
 
+// Entries may declare `visibleFor` to restrict themselves to certain tiers on
+// top of their permission check.
+const allowedHere = (entry, user) => (entry.visibleFor ? entry.visibleFor(user) : true)
+
 export function getNavigation(user) {
   return NAV_GROUPS
+    .filter((group) => allowedHere(group, user))
     .map((group) => ({
       ...group,
       // A navigable parent (e.g. Dashboard) shows when the user can view it.
       parentVisible: group.to ? hasPermission(user, group.permission) : false,
       items: group.items
-        .filter((item) => hasPermission(user, item.permission))
+        .filter((item) => allowedHere(item, user) && hasPermission(user, item.permission))
         .map((item) => ({
           ...item,
           label: item.labelFor ? item.labelFor(user) : item.label,

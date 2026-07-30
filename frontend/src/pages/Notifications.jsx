@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
-import { useNotifications, notificationsStore } from '../lib/notificationsStore'
+import { notificationsStore } from '../lib/notificationsStore'
+import { useNotificationFeed } from '../lib/notificationFeed'
 import { Button, Badge, Card, Select, EmptyState, SkeletonRows, Pagination } from '../components/ui'
 
 const PER_PAGE = 10
@@ -41,7 +42,7 @@ function resolveNotificationStyle(n) {
 
 function Notifications() {
   const navigate = useNavigate()
-  const items = useNotifications()
+  const { items, unreadCount, markRead, markAllRead } = useNotificationFeed()
   const [filter, setFilter] = useState('all')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(items.length === 0)
@@ -71,16 +72,15 @@ function Notifications() {
   useEffect(() => { setPage(1) }, [filter])
   const pageItems = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
 
-  const unreadCount = items.filter((n) => !n.read).length
-
   const handleClick = async (n) => {
-    if (!n.read) await notificationsStore.markRead(n.id).catch(() => {})
-    if (n.taskId) navigate(`/tasks/${n.taskId}`)
+    if (!n.read) await markRead(n)
+    const target = n.to || (n.taskId ? `/tasks/${n.taskId}` : null)
+    if (target) navigate(target)
   }
 
   const handleMarkAll = async () => {
     setBusy(true)
-    await notificationsStore.markAllRead().catch(() => {})
+    await markAllRead()
     setBusy(false)
   }
 

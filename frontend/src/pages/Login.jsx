@@ -1,8 +1,10 @@
 // M1 - Phase 2 - Login.jsx - Wired to POST /api/auth/login
 
-import React, { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authStore } from '../utils/auth'
+import { getRecentEmails, rememberEmail, forgetEmail } from '../lib/recentEmails'
+import { rememberCredential, passwordFor } from '../lib/credentialVault'
 
 // ── Brand mark (rounded "N") ────────────────────────────────────────────────
 function BrandMark({ className = 'w-10 h-10' }) {
@@ -35,12 +37,51 @@ function Login() {
   const [submitting, setSubmitting] = useState(false)
   const [serverError, setServerError] = useState('')
 
+  // Accounts that have signed in on this device before.
+  const [recent, setRecent] = useState(getRecentEmails)
+  const [suggesting, setSuggesting] = useState(false)
+  const emailFieldRef = useRef(null)
+  const passwordRef = useRef(null)
+
+  const typed = form.email.trim().toLowerCase()
+  const suggestions = recent.filter((e) => e !== typed && e.includes(typed))
+
+  useEffect(() => {
+    if (!suggesting) return
+    const onPointerDown = (e) => {
+      if (emailFieldRef.current && !emailFieldRef.current.contains(e.target)) setSuggesting(false)
+    }
+    const onKey = (e) => { if (e.key === 'Escape') setSuggesting(false) }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [suggesting])
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target
     setForm((p) => ({ ...p, [name]: type === 'checkbox' ? checked : value }))
     setErrors((p) => ({ ...p, [name]: '' }))
     setServerError('')
   }
+
+  // Picking a remembered account fills the address, then asks the browser's
+  // vault for that account's password. It answers only when it can identify the
+  // account without prompting, so fall back to the password field either way.
+  const chooseEmail = async (email) => {
+    setSuggesting(false)
+    setErrors((p) => ({ ...p, email: '' }))
+    setServerError('')
+    setForm((p) => ({ ...p, email }))
+
+    const saved = await passwordFor(email)
+    if (saved) setForm((p) => (p.email === email ? { ...p, password: saved } : p))
+    else passwordRef.current?.focus()
+  }
+
+  const dropAccount = (email) => setRecent(forgetEmail(email))
 
   const validate = () => {
     const next = {}
@@ -59,8 +100,13 @@ function Login() {
     if (Object.keys(v).length > 0) return
     setSubmitting(true)
     setServerError('')
+    const email = form.email.trim()
     try {
-      await authStore.login(form.email.trim(), form.password)
+      await authStore.login(email, form.password)
+      // Only what the server just accepted gets remembered: the address for the
+      // suggestion list, the pair for the browser's vault.
+      rememberEmail(email)
+      await rememberCredential(email, form.password)
       navigate('/dashboard')
     } catch (err) {
       setServerError(err.message || 'Login failed')
@@ -152,7 +198,7 @@ function Login() {
               <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">
                 Email address
               </label>
-              <div className="relative">
+              <div className="relative" ref={emailFieldRef}>
                 <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-gray-400">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -161,10 +207,52 @@ function Login() {
                 <input
                   id="email" name="email" type="email" autoComplete="email"
                   value={form.email} onChange={handleChange}
+                  onFocus={() => setSuggesting(true)}
                   placeholder="you@example.com"
+                  aria-expanded={suggesting && suggestions.length > 0}
                   className={`w-full pl-11 pr-4 py-3 rounded-xl border bg-gray-50 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:bg-white transition ${errors.email ? 'border-red-400 focus:ring-red-200' : 'border-gray-200 focus:ring-blue-200 focus:border-blue-400'
                     }`}
                 />
+
+                {suggesting && suggestions.length > 0 && (
+                  <div
+                    role="listbox"
+                    aria-label="Accounts used on this device"
+                    className="absolute left-0 right-0 top-full mt-1.5 z-20 py-1 bg-white border border-gray-200 rounded-xl shadow-xl shadow-gray-900/10 overflow-hidden"
+                  >
+                    <p className="px-3.5 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-[0.06em] text-gray-400">
+                      Signed in before
+                    </p>
+                    {suggestions.map((email) => (
+                      <div key={email} className="group flex items-center hover:bg-blue-50/70 transition">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={false}
+                          // The input blurs on mousedown, which would close this
+                          // list before the click ever lands.
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => chooseEmail(email)}
+                          className="flex-1 min-w-0 text-left px-3.5 py-2 text-sm text-gray-700 truncate"
+                        >
+                          {email}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Forget ${email}`}
+                          title="Forget this address"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => dropAccount(email)}
+                          className="px-3 py-2 text-gray-300 hover:text-gray-600 opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
+                        >
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
             </div>
@@ -182,6 +270,7 @@ function Login() {
                 </span>
                 <input
                   id="password" name="password"
+                  ref={passwordRef}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   value={form.password} onChange={handleChange}

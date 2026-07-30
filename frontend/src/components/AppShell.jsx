@@ -10,7 +10,7 @@ import { authStore, useUser, initials, ROLE_LABELS } from '../utils/auth'
 import { useTasks } from '../lib/tasksStore'
 import { useForms } from '../lib/formsStore'
 import { useWorkflows } from '../lib/workflowsStore'
-import { useUnreadCount } from '../lib/notificationsStore'
+import { useNotificationFeed } from '../lib/notificationFeed'
 import { canCreateWorkflow } from '../utils/permissions'
 import { isEmployee } from '../config/rbac'
 import { getNavigation } from '../config/navigation'
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Toaster } from './ui'
 import NewRequestModal from './NewRequestModal'
+import RaiseTicketButton from './RaiseTicketButton'
 import AssistantWidget from './AssistantWidget'
 import NotificationsBell from './NotificationsBell'
 import { useTheme } from '../lib/themeStore'
@@ -554,6 +555,9 @@ function TopBar({ user, onOpenMenu, onNewRequest }) {
           </>
         )}
 
+        {/* Hides itself for the Platform Super Admin */}
+        <RaiseTicketButton />
+
         <ThemeToggle />
 
         <NotificationsBell />
@@ -640,7 +644,7 @@ export default function AppShell({
 }) {
   const user = useUser()
   const tasks = useTasks()
-  const unreadCount = useUnreadCount()
+  const { unreadCount } = useNotificationFeed()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [newRequestOpen, setNewRequestOpen] = useState(false)
 

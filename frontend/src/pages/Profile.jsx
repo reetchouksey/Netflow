@@ -1,15 +1,16 @@
 // Shared - Profile.jsx
-// Lets any logged-in user see their own account details: name, email, role,
-// department, who their reporting manager is, and who their HR partner is.
-// Reads GET /api/users/me/profile (role + manager + HR populated) and falls back
-// to the cached auth user while loading.
+// Lets any logged-in user see and maintain their own account: name, email,
+// role, department, out-of-office and notification channels.
+// Reads GET /api/users/me/profile and falls back to the cached auth user
+// while loading.
 
 import { useEffect, useRef, useState } from 'react'
 import AppShell from '../components/AppShell'
 import { api, toAbsoluteUrl } from '../utils/api'
 import { authStore, useUser, initials, ROLE_LABELS } from '../utils/auth'
 import { Button, Card, Badge, Field, Input, Select, Skeleton, Modal } from '../components/ui'
-import { IconUsers, IconMail, IconCheck, IconEdit, IconChevronDown } from '../components/icons'
+import { IconMail, IconBell, IconCheck, IconEdit, IconChevronDown } from '../components/icons'
+import { isAdmin, isPlatformAdmin } from '../config/rbac'
 
 // Human-friendly employee identifier: use the stored one, else derive a stable
 // short code from the account id so every profile always shows an ID.
@@ -68,19 +69,40 @@ function CollapsibleSection({ title, subtitle, defaultExpanded = false, actions,
   )
 }
 
-function PersonRow({ person, avatarClass = 'bg-slate-100 text-slate-700' }) {
+// On/off switch shared by out-of-office and each notification channel.
+function ToggleSwitch({ checked, onChange, disabled, label }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${avatarClass}`}>
-        {initials(person.name)}
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      disabled={disabled}
+      title={checked ? 'Turn off' : 'Turn on'}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1 ${checked ? 'bg-gradient-to-r from-indigo-600 to-violet-600' : 'bg-gray-300 dark:bg-white/20'}`}
+    >
+      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${checked ? 'translate-x-5' : 'translate-x-1'}`} />
+    </button>
+  )
+}
+
+// One delivery channel (email / in-app) with its own switch.
+function ChannelRow({ icon: Icon, title, description, checked, onChange, disabled }) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3.5">
+      <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+        checked
+          ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300'
+          : 'bg-gray-50 text-gray-400 dark:bg-white/5 dark:text-slate-500'
+      }`}>
+        <Icon className="w-4 h-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</p>
+        <p className="text-xs text-gray-500 dark:text-slate-400 truncate">{description}</p>
       </div>
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-gray-900 truncate">{person.name}</p>
-        <p className="text-xs text-gray-500 truncate">
-          {person.email}
-          {person.department ? ` · ${person.department}` : ''}
-        </p>
-      </div>
+      <ToggleSwitch checked={checked} onChange={onChange} disabled={disabled} label={`${title} notifications`} />
     </div>
   )
 }
@@ -88,7 +110,6 @@ function PersonRow({ person, avatarClass = 'bg-slate-100 text-slate-700' }) {
 function Profile() {
   const cached = useUser()
   const [profile, setProfile] = useState(cached)
-  const [reports, setReports] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -97,6 +118,11 @@ function Profile() {
   const [oooSaving, setOooSaving] = useState(false)
   const [oooMsg, setOooMsg] = useState('')
   const [activeUsers, setActiveUsers] = useState([])
+
+  // Notification channels (seeded from the loaded profile; both on by default).
+  const [notif, setNotif] = useState({ email: true, inApp: true })
+  const [notifSaving, setNotifSaving] = useState(false)
+  const [notifMsg, setNotifMsg] = useState('')
 
   // Self-service edit modal.
   const [editOpen, setEditOpen] = useState(false)
@@ -112,7 +138,6 @@ function Profile() {
       .then((data) => {
         if (cancelled) return
         setProfile(data.user)
-        setReports(data.reports || [])
         // The fetched record is the authoritative account for the active token.
         // Re-sync the auth store so the sidebar, top bar and RBAC always match
         // the logged-in user (prevents a stale cached user diverging from it).
@@ -125,6 +150,8 @@ function Profile() {
           note: o.note || '',
           delegateId: typeof o.delegateId === 'object' ? (o.delegateId?._id || '') : (o.delegateId || '')
         })
+        const n = data.user?.notificationPreferences || {}
+        setNotif({ email: n.email !== false, inApp: n.inApp !== false })
       })
       .catch((e) => { if (!cancelled) setError(e.message || 'Failed to load profile') })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -186,8 +213,6 @@ function Profile() {
   const user = profile || cached
   const roleName = user?.role?.name
   const roleLabel = roleName ? (ROLE_LABELS[roleName] || roleName) : '—'
-  const manager = user?.managerId && typeof user.managerId === 'object' ? user.managerId : null
-  const hr = user?.hrId && typeof user.hrId === 'object' ? user.hrId : null
 
   const saveOoo = async (next = ooo) => {
     setOooSaving(true)
@@ -216,6 +241,37 @@ function Profile() {
     saveOoo(next)
   }
 
+  // Each switch saves on its own; the previous value is restored if the call
+  // fails so the UI never claims a preference the server didn't accept.
+  const toggleNotif = async (channel) => {
+    const previous = notif
+    const next = { ...notif, [channel]: !notif[channel] }
+    setNotif(next)
+    setNotifSaving(true)
+    setNotifMsg('')
+    try {
+      const data = await api.put('/api/users/me/notification-preferences', next)
+      setProfile(data.user)
+      authStore.setUser(data.user)
+      setNotifMsg('Saved')
+      setTimeout(() => setNotifMsg(''), 2500)
+    } catch (e) {
+      setNotif(previous)
+      setNotifMsg(e.message || 'Could not save')
+    } finally {
+      setNotifSaving(false)
+    }
+  }
+
+  const canSetNotifications = isPlatformAdmin(user) || isAdmin(user)
+  const notifSummary = notif.email && notif.inApp
+    ? 'Email and in-app'
+    : notif.email
+      ? 'Email only'
+      : notif.inApp
+        ? 'In-app only'
+        : 'All channels off'
+
   const joined = user?.createdAt
     ? new Date(user.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
     : null
@@ -224,7 +280,7 @@ function Profile() {
     : null
 
   return (
-    <AppShell title="My profile" subtitle="Your account details and reporting line">
+    <AppShell title="My profile" subtitle="Your account details and preferences">
       {error && (
         <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800 animate-fade-in">
           {error}
@@ -275,199 +331,136 @@ function Profile() {
           </div>
         </Card>
 
-        {/* Two-column layout to use the full page width */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 space-y-5">
-            {/* Personal information — expanded by default, multi-column grid */}
-            <CollapsibleSection title="Personal information" subtitle="Account details on record" defaultExpanded>
-              <div className="px-5 py-5">
-                <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
-                  <DetailItem label="Full name" value={user?.name} loading={loading} />
-                  <DetailItem label="Employee ID" value={employeeCode(user)} loading={loading} />
-                  <DetailItem label="Designation" value={user?.designation} hint="Not set" loading={loading} />
-                  <DetailItem label="Email" value={user?.email} loading={loading} />
-                  <DetailItem label="Phone number" value={user?.phone} hint="Not set" loading={loading} />
-                  <DetailItem label="Role" value={roleLabel} loading={loading} />
-                  <DetailItem label="Department" value={user?.department} loading={loading} />
-                  <DetailItem label="Account status" value={user?.isActive === false ? 'Inactive' : 'Active'} loading={loading} />
-                  <DetailItem label="Joining date" value={joined} hint="Unknown" loading={loading} />
-                  <DetailItem label="Last login" value={lastLogin} hint="Never" loading={loading} />
-                </dl>
-              </div>
-            </CollapsibleSection>
+        {/* Personal information — expanded by default, multi-column grid */}
+        <CollapsibleSection title="Personal information" subtitle="Account details on record" defaultExpanded>
+          <div className="px-5 py-5">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-5">
+              <DetailItem label="Full name" value={user?.name} loading={loading} />
+              <DetailItem label="Employee ID" value={employeeCode(user)} loading={loading} />
+              <DetailItem label="Designation" value={user?.designation} hint="Not set" loading={loading} />
+              <DetailItem label="Email" value={user?.email} loading={loading} />
+              <DetailItem label="Phone number" value={user?.phone} hint="Not set" loading={loading} />
+              <DetailItem label="Role" value={roleLabel} loading={loading} />
+              <DetailItem label="Department" value={user?.department} loading={loading} />
+              <DetailItem label="Account status" value={user?.isActive === false ? 'Inactive' : 'Active'} loading={loading} />
+              <DetailItem label="Joining date" value={joined} hint="Unknown" loading={loading} />
+              <DetailItem label="Last login" value={lastLogin} hint="Never" loading={loading} />
+            </dl>
+          </div>
+        </CollapsibleSection>
 
-            {/* Out of office — collapsed by default; toggle lives in the body */}
-            <CollapsibleSection
-              title="Out of office"
-              subtitle={ooo.enabled ? 'On — approvals routed to your delegate' : 'Off — you are receiving approvals as normal'}
-            >
-              <div className="px-5 py-5 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-gray-600 dark:text-slate-300">
-                    While you&apos;re away, new approvals assigned to you will be routed to your chosen delegate.
-                  </p>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={ooo.enabled}
-                    onClick={toggleOoo}
-                    disabled={oooSaving}
-                    title={ooo.enabled ? 'Turn off' : 'Turn on'}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-1 ${ooo.enabled ? 'bg-gradient-to-r from-indigo-600 to-violet-600' : 'bg-gray-300 dark:bg-white/20'}`}
-                  >
-                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${ooo.enabled ? 'translate-x-5' : 'translate-x-1'}`} />
-                  </button>
+        {/* Out of office — collapsed by default; toggle lives in the body */}
+        <CollapsibleSection
+          title="Out of office"
+          subtitle={ooo.enabled ? 'On — approvals routed to your delegate' : 'Off — you are receiving approvals as normal'}
+        >
+          <div className="px-5 py-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-gray-600 dark:text-slate-300">
+                While you&apos;re away, new approvals assigned to you will be routed to your chosen delegate.
+              </p>
+              <ToggleSwitch
+                checked={ooo.enabled}
+                onChange={toggleOoo}
+                disabled={oooSaving}
+                label="Out of office"
+              />
+            </div>
+
+            {ooo.enabled && (
+              <div className="space-y-4 animate-fade-in">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field label="From" hint="Optional">
+                    <Input type="date" value={ooo.from} onChange={(e) => setOoo((p) => ({ ...p, from: e.target.value }))} />
+                  </Field>
+                  <Field label="Until" hint="Optional">
+                    <Input type="date" value={ooo.until} onChange={(e) => setOoo((p) => ({ ...p, until: e.target.value }))} />
+                  </Field>
                 </div>
-
-                {ooo.enabled && (
-                  <div className="space-y-4 animate-fade-in">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Field label="From" hint="Optional">
-                        <Input type="date" value={ooo.from} onChange={(e) => setOoo((p) => ({ ...p, from: e.target.value }))} />
-                      </Field>
-                      <Field label="Until" hint="Optional">
-                        <Input type="date" value={ooo.until} onChange={(e) => setOoo((p) => ({ ...p, until: e.target.value }))} />
-                      </Field>
-                    </div>
-                    <Field label="Note" hint="Optional">
-                      <Input type="text" value={ooo.note} onChange={(e) => setOoo((p) => ({ ...p, note: e.target.value }))} placeholder="e.g. On annual leave" />
-                    </Field>
-                    <Field label="Delegate">
-                      <Select value={ooo.delegateId} onChange={(e) => setOoo((p) => ({ ...p, delegateId: e.target.value }))}>
-                        <option value="">Select a delegate...</option>
-                        {activeUsers.filter((u) => u._id !== user?._id).map((u) => (
-                          <option key={u._id} value={u._id}>{u.name} ({u.email})</option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <div className={`rounded-xl border px-3.5 py-2.5 text-xs ${
-                      ooo.delegateId
-                        ? 'border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-slate-300'
-                        : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
-                    }`}>
-                      {ooo.delegateId
-                        ? 'Approvals will be routed to your selected delegate.'
-                        : 'You have no delegate set. Approvals will not be redirected. Please select a delegate.'}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Button variant="primary" size="md" loading={oooSaving} onClick={() => saveOoo()}>Save dates</Button>
-                      {oooMsg && (
-                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${oooMsg === 'Saved' ? 'text-emerald-600' : 'text-gray-500 dark:text-slate-400'}`}>
-                          {oooMsg === 'Saved' && <IconCheck className="w-3.5 h-3.5" />}
-                          {oooMsg}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {!ooo.enabled && oooMsg && (
-                  <p className="text-xs text-gray-500 dark:text-slate-400">{oooMsg}</p>
-                )}
-              </div>
-            </CollapsibleSection>
-          </div>
-
-          {/* Secondary column: reporting line */}
-          <div className="space-y-5">
-            <CollapsibleSection title="Reporting manager" subtitle="Your direct line for approvals and escalations">
-              <div className="px-5 py-5">
-                {manager ? (
-                  <PersonRow person={manager} avatarClass="bg-indigo-50 text-indigo-700" />
-                ) : loading ? (
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                    <div className="space-y-2 flex-1">
-                      <Skeleton className="h-3.5 w-40" />
-                      <Skeleton className="h-3 w-56" />
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-500 dark:text-slate-400">
-                    No manager assigned yet. Ask an admin to set your reporting manager in the Admin Panel.
-                  </p>
-                )}
-              </div>
-            </CollapsibleSection>
-
-            <CollapsibleSection title="Your HR partner" subtitle="Point of contact for people matters">
-              <div className="px-5 py-5">
-                {hr ? (
-                  <PersonRow person={hr} avatarClass="bg-emerald-50 text-emerald-700" />
-                ) : loading ? (
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-                    <div className="space-y-2 flex-1">
-                      <Skeleton className="h-3.5 w-40" />
-                      <Skeleton className="h-3 w-56" />
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-sm text-gray-500 dark:text-slate-400">
-                    No HR partner assigned yet. Ask an admin to set your HR partner in the Admin Panel.
-                  </p>
-                )}
-              </div>
-            </CollapsibleSection>
-
-            <CollapsibleSection
-              title="People reporting to you"
-              subtitle="Direct reports in your team"
-              actions={reports.length > 0 ? (
-                <Badge tone="gray">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</Badge>
-              ) : null}
-            >
-              <div className="px-5 py-5">
-                {reports.length === 0 ? (
-                  loading ? (
-                    <div className="space-y-3">
-                      {[0, 1].map((i) => (
-                        <div key={i} className="flex items-center gap-3">
-                          <Skeleton className="w-9 h-9 rounded-full shrink-0" />
-                          <div className="space-y-2 flex-1">
-                            <Skeleton className="h-3.5 w-36" />
-                            <Skeleton className="h-3 w-48" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-slate-400">
-                      <span className="w-9 h-9 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 flex items-center justify-center shrink-0">
-                        <IconUsers className="w-4 h-4 text-gray-400" />
-                      </span>
-                      No one reports to you yet.
-                    </div>
-                  )
-                ) : (
-                  <ul className="divide-y divide-gray-100 dark:divide-white/10">
-                    {reports.map((r) => (
-                      <li key={r._id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                        <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-semibold shrink-0">
-                          {initials(r.name)}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate flex items-center gap-2">
-                            {r.name}
-                            {r.isActive === false && <Badge tone="gray">Inactive</Badge>}
-                          </p>
-                          <p className="text-xs text-gray-500 dark:text-slate-400 truncate">{r.email}</p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          {r.role?.name && (
-                            <Badge tone="brand">{ROLE_LABELS[r.role.name] || r.role.name}</Badge>
-                          )}
-                          {r.department && (
-                            <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-1">{r.department}</p>
-                          )}
-                        </div>
-                      </li>
+                <Field label="Note" hint="Optional">
+                  <Input type="text" value={ooo.note} onChange={(e) => setOoo((p) => ({ ...p, note: e.target.value }))} placeholder="e.g. On annual leave" />
+                </Field>
+                <Field label="Delegate">
+                  <Select value={ooo.delegateId} onChange={(e) => setOoo((p) => ({ ...p, delegateId: e.target.value }))}>
+                    <option value="">Select a delegate...</option>
+                    {activeUsers.filter((u) => u._id !== user?._id).map((u) => (
+                      <option key={u._id} value={u._id}>{u.name} ({u.email})</option>
                     ))}
-                  </ul>
-                )}
+                  </Select>
+                </Field>
+                <div className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                  ooo.delegateId
+                    ? 'border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 text-gray-600 dark:text-slate-300'
+                    : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'
+                }`}>
+                  {ooo.delegateId
+                    ? 'Approvals will be routed to your selected delegate.'
+                    : 'You have no delegate set. Approvals will not be redirected. Please select a delegate.'}
+                </div>
+                <div className="flex items-center gap-3">
+                  <Button variant="primary" size="md" loading={oooSaving} onClick={() => saveOoo()}>Save dates</Button>
+                  {oooMsg && (
+                    <span className={`inline-flex items-center gap-1 text-xs font-medium ${oooMsg === 'Saved' ? 'text-emerald-600' : 'text-gray-500 dark:text-slate-400'}`}>
+                      {oooMsg === 'Saved' && <IconCheck className="w-3.5 h-3.5" />}
+                      {oooMsg}
+                    </span>
+                  )}
+                </div>
               </div>
-            </CollapsibleSection>
+            )}
+            {!ooo.enabled && oooMsg && (
+              <p className="text-xs text-gray-500 dark:text-slate-400">{oooMsg}</p>
+            )}
           </div>
-        </div>
+        </CollapsibleSection>
+
+        {/* Notification preferences — admin tiers choose their channels */}
+        {canSetNotifications && (
+          <CollapsibleSection
+            title="Notification preferences"
+            subtitle={`${notifSummary} — how NetFlow reaches you`}
+          >
+            <div className="px-5 py-5 space-y-4">
+              <p className="text-sm text-gray-600 dark:text-slate-300">
+                Choose where approvals, assignments and escalations are delivered. Keep both on
+                to be notified by email and inside the app.
+              </p>
+
+              <div className="rounded-xl border border-gray-100 dark:border-white/10 divide-y divide-gray-100 dark:divide-white/10">
+                <ChannelRow
+                  icon={IconMail}
+                  title="Email"
+                  description={user?.email ? `Sent to ${user.email}` : 'Sent to your account email'}
+                  checked={notif.email}
+                  onChange={() => toggleNotif('email')}
+                  disabled={notifSaving}
+                />
+                <ChannelRow
+                  icon={IconBell}
+                  title="In-app"
+                  description="Shown in the bell menu inside NetFlow"
+                  checked={notif.inApp}
+                  onChange={() => toggleNotif('inApp')}
+                  disabled={notifSaving}
+                />
+              </div>
+
+              {!notif.email && !notif.inApp && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 animate-fade-in">
+                  Both channels are off, so nothing will be sent to you. Pending approvals will
+                  still be waiting on your Tasks page.
+                </div>
+              )}
+
+              {notifMsg && (
+                <span className={`inline-flex items-center gap-1 text-xs font-medium ${notifMsg === 'Saved' ? 'text-emerald-600' : 'text-gray-500 dark:text-slate-400'}`}>
+                  {notifMsg === 'Saved' && <IconCheck className="w-3.5 h-3.5" />}
+                  {notifMsg}
+                </span>
+              )}
+            </div>
+          </CollapsibleSection>
+        )}
       </div>
 
       {/* Self-service edit — name, designation, phone and photo only. Role,

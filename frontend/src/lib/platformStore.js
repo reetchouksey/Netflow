@@ -134,6 +134,7 @@ const mapOrg = (id, updater) =>
   commit({ ...state, orgs: state.orgs.map((o) => (o.id === id ? updater(o) : o)) })
 
 export const platformStore = {
+  subscribe,
   getOrgs: () => state.orgs,
   getPlans: () => state.plans,
   getOrg: (id) => findOrg(id),

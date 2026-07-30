@@ -1,17 +1,18 @@
-// M3 - Phase 2 - NotificationsBell.jsx - Live API + 30s polling
+// M3 - Phase 2 - NotificationsBell.jsx
+// Reads the shared notification feed (task notifications from the API, plus
+// tenant alerts for the platform tier), so its unread count always matches the
+// sidebar badge and the inbox page.
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { notificationsStore, useNotifications } from '../lib/notificationsStore'
+import { useNotificationFeed } from '../lib/notificationFeed'
 
 function NotificationsBell() {
   const navigate = useNavigate()
-  const items = useNotifications()
+  const { items, unreadCount, markRead, markAllRead } = useNotificationFeed()
   const [open, setOpen] = useState(false)
   const [marking, setMarking] = useState(false)
   const wrapRef = useRef(null)
-
-  const unreadCount = useMemo(() => items.filter((n) => !n.read).length, [items])
 
   useEffect(() => {
     if (!open) return
@@ -30,18 +31,19 @@ function NotificationsBell() {
   }, [open])
 
   const onNotificationClick = async (n) => {
-    if (!n.read) {
-      try { await notificationsStore.markRead(n.id) } catch { /* ignore */ }
-    }
-    if (n.taskId) {
+    if (!n.read) await markRead(n)
+    // Platform alerts point at the tenant screen that fixes them; task alerts
+    // open the task.
+    const target = n.to || (n.taskId ? `/tasks/${n.taskId}` : null)
+    if (target) {
       setOpen(false)
-      navigate(`/tasks/${n.taskId}`)
+      navigate(target)
     }
   }
 
   const onMarkAll = async () => {
     setMarking(true)
-    try { await notificationsStore.markAllRead() } catch { /* ignore */ }
+    await markAllRead()
     setMarking(false)
   }
 
@@ -60,8 +62,12 @@ function NotificationsBell() {
           <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.17V11a6 6 0 10-12 0v3.17a2 2 0 01-.6 1.43L4 17h5m6 0a3 3 0 11-6 0" />
         </svg>
         {unreadCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">
-            {unreadCount > 9 ? '9+' : unreadCount}
+          <span
+            aria-label={`${unreadCount} unread notifications`}
+            className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#0F172A]"
+          >
+            <span className="absolute inset-0 rounded-full bg-red-500 animate-ping opacity-60" />
+            <span className="relative">{unreadCount > 99 ? '99+' : unreadCount}</span>
           </span>
         )}
       </button>

@@ -44,6 +44,13 @@ const userSchema = new mongoose.Schema({
     until: { type: Date, default: null },
     note: { type: String },
     delegateId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  },
+  // Which channels workflow notifications reach this user on. Both default to
+  // on, so accounts saved before this field existed keep their behaviour.
+  // In-app is enforced in utils/createNotification, email in utils/emailService.
+  notificationPreferences: {
+    email: { type: Boolean, default: true },
+    inApp: { type: Boolean, default: true }
   }
 }, { timestamps: true })
 

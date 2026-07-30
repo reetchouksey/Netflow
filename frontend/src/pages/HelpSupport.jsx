@@ -1,5 +1,5 @@
 // HelpSupport.jsx — Help center: searchable FAQ accordion, a support-ticket
-// form (mocked submission with local state), a ticket status list, and a
+// form (mocked submission via lib/ticketStore), a ticket status list, and a
 // contact panel. Reuses the app's shared UI primitives.
 
 import { useMemo, useState } from 'react'
@@ -11,6 +11,7 @@ import {
   Badge,
   Field,
   Input,
+  Select,
   Textarea,
   SearchInput,
   Table,
@@ -19,6 +20,9 @@ import {
 } from '../components/ui'
 import { IconChevronDown, IconForms } from '../components/icons'
 import { Mail, Phone, Clock, MessageSquare, Paperclip, X } from 'lucide-react'
+import { useUser } from '../utils/auth'
+import { isPlatformAdmin } from '../config/rbac'
+import { ISSUE_TYPES, PRIORITIES, PRIORITY_TONE, ticketStore, useTickets } from '../lib/ticketStore'
 
 // ---------- FAQ content ---------------------------------------------------
 
@@ -129,8 +133,6 @@ function FaqSection() {
 
 // ---------- support ticket ------------------------------------------------
 
-const PRIORITIES = ['Low', 'Medium', 'High']
-const PRIORITY_TONE = { Low: 'green', Medium: 'amber', High: 'red' }
 const PRIORITY_ACTIVE = {
   Low: 'bg-emerald-500 text-white border-emerald-500',
   Medium: 'bg-amber-500 text-white border-amber-500',
@@ -153,15 +155,8 @@ function StatusPill({ status }) {
   )
 }
 
-// Mock submission — swap for a real API call (e.g. api.post('/api/support/tickets'))
-// when the backend endpoint exists.
-async function submitSupportTicket(payload) {
-  // TODO: replace with real backend call.
-  const id = `TCK-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-  return Promise.resolve({ id, ...payload, status: 'Open' })
-}
-
-function RaiseTicketCard({ onCreated }) {
+function RaiseTicketCard() {
+  const [issueType, setIssueType] = useState(ISSUE_TYPES[0])
   const [subject, setSubject] = useState('')
   const [priority, setPriority] = useState('Medium')
   const [description, setDescription] = useState('')
@@ -182,14 +177,15 @@ function RaiseTicketCard({ onCreated }) {
     if (!canSubmit) return
     setSubmitting(true)
     try {
-      const ticket = await submitSupportTicket({
+      const ticket = await ticketStore.createTicket({
+        issueType,
         subject: subject.trim(),
         priority,
         description: description.trim(),
         attachments: files.map((f) => f.name),
       })
-      onCreated({ ...ticket, date: new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) })
-      toast.success(`Ticket ${ticket.id} raised — our team will be in touch.`)
+      toast.success(`Ticket ${ticket.id} raised successfully. Our team will get back to you.`)
+      setIssueType(ISSUE_TYPES[0])
       setSubject('')
       setPriority('Medium')
       setDescription('')
@@ -205,6 +201,12 @@ function RaiseTicketCard({ onCreated }) {
     <Card>
       <CardHeader title="Raise a support ticket" subtitle="Tell us what’s wrong and we’ll get back to you" />
       <form onSubmit={handleSubmit} className="px-5 pb-5 space-y-4" noValidate>
+        <Field label="Issue type" required>
+          <Select value={issueType} onChange={(e) => setIssueType(e.target.value)}>
+            {ISSUE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </Select>
+        </Field>
+
         <Field label="Subject" required>
           <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Short summary of the issue" />
         </Field>
@@ -266,6 +268,7 @@ function TicketList({ tickets }) {
   const columns = [
     { key: 'id', label: 'Ticket ID', cellClassName: 'font-mono text-xs whitespace-nowrap', render: (t) => t.id },
     { key: 'subject', label: 'Subject', render: (t) => <span className="block max-w-[220px] truncate">{t.subject}</span> },
+    { key: 'issueType', label: 'Issue type', cellClassName: 'text-xs text-gray-500 dark:text-slate-400 whitespace-nowrap', render: (t) => t.issueType || '—' },
     { key: 'priority', label: 'Priority', render: (t) => <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge> },
     { key: 'status', label: 'Status', render: (t) => <StatusPill status={t.status} /> },
     { key: 'date', label: 'Submitted', cellClassName: 'text-xs text-gray-500 dark:text-slate-400 whitespace-nowrap', render: (t) => t.date },
@@ -325,18 +328,29 @@ function ContactCard() {
 // ---------- page ----------------------------------------------------------
 
 export default function HelpSupport() {
-  const [tickets, setTickets] = useState([])
+  const user = useUser()
+  const tickets = useTickets()
+  // The Platform Super Admin operates the platform, so the ticket feature is
+  // hidden for that tier everywhere — here as well as in the top bar.
+  const canRaiseTicket = user && !isPlatformAdmin(user)
+
   return (
     <AppShell title="Help & Support" subtitle="Guides, FAQs and ways to reach us">
       <div className="space-y-5 animate-slide-up">
         <FaqSection />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <div className="lg:col-span-2 space-y-5">
-            <RaiseTicketCard onCreated={(t) => setTickets((prev) => [t, ...prev])} />
-            <TicketList tickets={tickets} />
+        {canRaiseTicket ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <div className="lg:col-span-2 space-y-5">
+              <RaiseTicketCard />
+              <TicketList tickets={tickets} />
+            </div>
+            <ContactCard />
           </div>
-          <ContactCard />
-        </div>
+        ) : (
+          <div className="max-w-md">
+            <ContactCard />
+          </div>
+        )}
       </div>
     </AppShell>
   )
