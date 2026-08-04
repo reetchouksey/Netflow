@@ -28,6 +28,9 @@ const AuditLog = lazy(() => import('./pages/AuditLog'))
 const ApprovalRouting = lazy(() => import('./pages/ApprovalRouting'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 const Profile = lazy(() => import('./pages/Profile'))
+const RolesPermissions = lazy(() => import('./pages/RolesPermissions'))
+const TeamsDepartments = lazy(() => import('./pages/TeamsDepartments'))
+const HelpSupport = lazy(() => import('./pages/HelpSupport'))
 
 function LoadingScreen() {
   return (
@@ -86,6 +89,10 @@ const PROTECTED_ROUTES = [
   { path: '/notifications', element: <Notifications />, permission: PERMISSIONS.VIEW_NOTIFICATIONS },
   { path: '/profile', element: <Profile />, permission: PERMISSIONS.VIEW_PROFILE },
   { path: '/admin', element: <AdminPanel />, permission: PERMISSIONS.MANAGE_USERS },
+  // New admin surfaces (placeholder pages for now).
+  { path: '/roles', element: <RolesPermissions />, permission: PERMISSIONS.MANAGE_ROLES },
+  { path: '/teams', element: <TeamsDepartments />, permission: PERMISSIONS.MANAGE_USERS },
+  { path: '/help', element: <HelpSupport />, permission: PERMISSIONS.VIEW_PROFILE },
 ]
 
 function App() {

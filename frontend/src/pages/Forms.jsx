@@ -4,7 +4,7 @@ import AppShell from '../components/AppShell'
 import NewFormModal from '../components/NewFormModal'
 import { useForms, formsStore, FORM_CATEGORIES } from '../lib/formsStore'
 import { useUser } from '../utils/auth'
-import { canCreateForm, canSubmitForms, canEditForm } from '../utils/permissions'
+import { canCreateForm, canSubmitForms, canEditForm, scopedDepartment, canActOnDepartment } from '../utils/permissions'
 import {
   Button,
   Badge,
@@ -100,11 +100,19 @@ function Forms() {
     if (!f) return
     formsStore.remove(f.id)
   }
-  const [categoryFilter, setCategoryFilter] = useState('All categories')
+  // Department managers default to their own department; admins see all.
+  const [categoryFilter, setCategoryFilter] = useState(() => scopedDepartment(me) || 'All categories')
   const [statusFilter, setStatusFilter] = useState('All status')
 
+  // Department managers are hard-scoped to their own department; admins see all.
+  const scopedDept = scopedDepartment(me)
+  const scopedForms = useMemo(
+    () => (scopedDept ? forms.filter((f) => f.category === scopedDept) : forms),
+    [forms, scopedDept]
+  )
+
   const filtered = useMemo(() => {
-    return forms.filter((f) => {
+    return scopedForms.filter((f) => {
       const matchesSearch =
         !search.trim() ||
         f.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -113,7 +121,7 @@ function Forms() {
       const matchesStatus = statusFilter === 'All status' || f.status === statusFilter
       return matchesSearch && matchesCat && matchesStatus
     })
-  }, [forms, search, categoryFilter, statusFilter])
+  }, [scopedForms, search, categoryFilter, statusFilter])
 
   // Client-side pagination (data is already fully loaded in the store).
   const [page, setPage] = useState(1)
@@ -121,10 +129,10 @@ function Forms() {
   useEffect(() => { setPage(1) }, [search, categoryFilter, statusFilter])
   const pageItems = useMemo(() => filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE), [filtered, page])
 
-  const published = forms.filter((f) => f.status === 'Published').length
-  const totalSubmissions = forms.reduce((sum, f) => sum + (f.submissions || 0), 0)
+  const published = scopedForms.filter((f) => f.status === 'Published').length
+  const totalSubmissions = scopedForms.reduce((sum, f) => sum + (f.submissions || 0), 0)
 
-  const subtitle = `${forms.length} total · ${published} published · ${totalSubmissions} submissions`
+  const subtitle = `${scopedForms.length} total · ${published} published · ${totalSubmissions} submissions`
   const actions = canCreate ? (
     <Button icon={IconPlus} onClick={() => setNewOpen(true)}>
       New form
@@ -156,7 +164,7 @@ function Forms() {
       key: 'status',
       label: 'Status',
       render: (f) =>
-        canCreate ? (
+        canCreate && canActOnDepartment(me, f.category) ? (
           <button
             type="button"
             onClick={() => formsStore.togglePublished(f.id)}
@@ -178,82 +186,91 @@ function Forms() {
     {
       key: 'actions',
       label: 'Actions',
-      render: (f) => (
-        <div className="flex items-center gap-1.5">
-          {canSubmit && f.status === 'Published' && f.fields > 0 && (
-            <Button size="xs" onClick={() => navigate(`/forms/${f.id}/fill`)} title="Fill this form">
-              Fill
-            </Button>
-          )}
-          {canSubmit && f.status === 'Published' && f.fields === 0 && (
-            <Button size="xs" disabled title="Form has no fields">
-              Fill
-            </Button>
-          )}
-          {canCreate && (
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => navigate(`/forms/${f.id}/responses`)}
-              title="View collected responses"
-            >
-              Responses
-            </Button>
-          )}
-          {canCreate && f.status === 'Published' && (
-            f.isPublic ? (
-              <>
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  icon={IconExternal}
-                  onClick={() => copyLink(f)}
-                  title="Copy the public link"
-                >
-                  Copy link
-                </Button>
-                <Button
-                  size="xs"
-                  variant="dangerGhost"
-                  onClick={() => setStopTarget(f)}
-                  title="Stop sharing"
-                >
-                  Stop
-                </Button>
-              </>
-            ) : (
+      render: (f) => {
+        // Managers manage only their own department's forms; admins manage all.
+        // "Fill" (submitting a request) stays available regardless of department.
+        const actable = canActOnDepartment(me, f.category)
+        const lockedTitle = `Read-only — ${f.category} is outside your department`
+        return (
+          <div className="flex items-center gap-1.5">
+            {canSubmit && f.status === 'Published' && f.fields > 0 && (
+              <Button size="xs" onClick={() => navigate(`/forms/${f.id}/fill`)} title="Fill this form">
+                Fill
+              </Button>
+            )}
+            {canSubmit && f.status === 'Published' && f.fields === 0 && (
+              <Button size="xs" disabled title="Form has no fields">
+                Fill
+              </Button>
+            )}
+            {canCreate && (
               <Button
                 size="xs"
                 variant="secondary"
-                onClick={() => shareForm(f)}
-                title="Create a public share link"
+                onClick={() => navigate(`/forms/${f.id}/responses`)}
+                disabled={!actable}
+                title={!actable ? lockedTitle : 'View collected responses'}
               >
-                Share
+                Responses
               </Button>
-            )
-          )}
-          {canEdit && (
-            <Button
-              size="xs"
-              variant="ghost"
-              icon={IconEdit}
-              onClick={() => navigate(`/forms/${f.id}/edit`)}
-              title="Edit form"
-              aria-label="Edit form"
-            />
-          )}
-          {canCreate && (
-            <Button
-              size="xs"
-              variant="dangerGhost"
-              icon={IconTrash}
-              onClick={() => setDeleteTarget(f)}
-              title="Delete form permanently"
-              aria-label="Delete form permanently"
-            />
-          )}
-        </div>
-      ),
+            )}
+            {canCreate && actable && f.status === 'Published' && (
+              f.isPublic ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    icon={IconExternal}
+                    onClick={() => copyLink(f)}
+                    title="Copy the public link"
+                  >
+                    Copy link
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="dangerGhost"
+                    onClick={() => setStopTarget(f)}
+                    title="Stop sharing"
+                  >
+                    Stop
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => shareForm(f)}
+                  title="Create a public share link"
+                >
+                  Share
+                </Button>
+              )
+            )}
+            {canEdit && (
+              <Button
+                size="xs"
+                variant="ghost"
+                icon={IconEdit}
+                onClick={() => navigate(`/forms/${f.id}/edit`)}
+                disabled={!actable}
+                title={!actable ? lockedTitle : 'Edit form'}
+                aria-label="Edit form"
+              />
+            )}
+            {canCreate && (
+              <Button
+                size="xs"
+                variant="dangerGhost"
+                icon={IconTrash}
+                onClick={() => setDeleteTarget(f)}
+                disabled={!actable}
+                title={!actable ? lockedTitle : 'Delete form permanently'}
+                aria-label="Delete form permanently"
+              />
+            )}
+          </div>
+        )
+      },
     },
   ]
 
@@ -264,16 +281,19 @@ function Forms() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search forms..."
-          className="flex-1 max-w-xs"
+          className={scopedDept ? 'flex-1' : 'flex-1 max-w-xs'}
         />
-        <div className="w-full md:w-44">
-          <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-            <option>All categories</option>
-            {FORM_CATEGORIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </Select>
-        </div>
+        {/* Category filter is Admin-only. Managers are locked to their department. */}
+        {!scopedDept && (
+          <div className="w-full md:w-44">
+            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+              <option>All categories</option>
+              {FORM_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </Select>
+          </div>
+        )}
         <div className="w-full md:w-36">
           <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option>All status</option>

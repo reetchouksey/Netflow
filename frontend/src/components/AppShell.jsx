@@ -19,7 +19,7 @@ import {
   Sun, Moon, MessageSquare,
   LayoutDashboard, ListChecks, FileText, Bell as BellIcon, Workflow as WorkflowIcon,
   BarChart3, GitBranch, Users as UsersIcon, ScrollText, Settings,
-  Sparkles,
+  Sparkles, ShieldCheck, Building2, LifeBuoy,
 } from 'lucide-react'
 import { Toaster } from './ui'
 import NewRequestModal from './NewRequestModal'
@@ -63,9 +63,12 @@ const NAV_ICONS = {
   workflows: WorkflowIcon,
   analytics: BarChart3,
   routing: GitBranch,
-  admin: UsersIcon,
+  users: UsersIcon,
+  roles: ShieldCheck,
+  teams: Building2,
   audit: ScrollText,
   profile: Settings,
+  help: LifeBuoy,
 }
 
 function NavLink({ item, collapsed, badgeCount, onNavigate }) {
@@ -109,8 +112,107 @@ function NavLink({ item, collapsed, badgeCount, onNavigate }) {
   )
 }
 
+// A top-level collapsible nav group. "Dashboard" is a navigable parent (its
+// label navigates + expands, the chevron only toggles) whose children render
+// with a tree connector; the other groups are category headers that toggle.
+function NavGroup({ group, collapsed, badges, onNavigate }) {
+  const { pathname } = useLocation()
+  const routes = [group.to, ...group.items.map((i) => i.to)].filter(Boolean)
+  const containsActive = routes.some((to) => pathname === to || pathname.startsWith(to + '/'))
+  const [open, setOpen] = useState(containsActive)
+
+  const badgeFor = (it) => (it.badge ? badges[it.badge] || 0 : 0)
+
+  // Collapsed rail: flatten to icon-only links (parent, then children).
+  if (collapsed) {
+    return (
+      <div className="mb-4 last:mb-0 space-y-1.5">
+        {group.to && (
+          <NavLink item={{ key: group.key, label: group.label, to: group.to, icon: group.icon }} collapsed badgeCount={0} onNavigate={onNavigate} />
+        )}
+        {group.items.map((it) => (
+          <NavLink key={it.key} item={it} collapsed badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+        ))}
+      </div>
+    )
+  }
+
+  const parentActive = group.to ? pathname === group.to : false
+  const ParentIcon = NAV_ICONS[group.key] || group.icon
+
+  return (
+    <div className="mb-4 last:mb-0">
+      {group.to ? (
+        // Navigable parent (Dashboard): link + separate chevron toggle.
+        <div
+          className={`group relative flex items-center rounded-[14px] pr-1 transition-all duration-200 ease-in-out ${
+            parentActive ? 'bg-brand-500 shadow-[0_8px_18px_-8px_rgba(109,93,246,0.7)]' : 'hover:bg-brand-500'
+          }`}
+        >
+          <Link
+            to={group.to}
+            onClick={() => { setOpen(true); onNavigate?.() }}
+            aria-current={parentActive ? 'page' : undefined}
+            className={`flex-1 min-w-0 flex items-center gap-3 pl-3 min-h-[48px] text-[13px] rounded-l-[14px] ${
+              parentActive ? 'font-semibold text-white' : 'font-medium text-slate-300 group-hover:text-white group-hover:font-semibold'
+            }`}
+          >
+            <ParentIcon className={`w-5 h-5 shrink-0 ${parentActive ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} strokeWidth={2} />
+            <span className="flex-1 truncate">{group.label}</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={`${open ? 'Collapse' : 'Expand'} ${group.label}`}
+            aria-expanded={open}
+            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+              parentActive ? 'text-white hover:bg-white/15' : 'text-slate-400 group-hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <IconChevronDown className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+      ) : (
+        // Category header: label + chevron, toggles only.
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="group w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+        >
+          <span className="text-[10px] font-extrabold text-white/95 uppercase tracking-[0.14em]">{group.label}</span>
+          <IconChevronDown className={`w-3.5 h-3.5 text-white/80 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        </button>
+      )}
+
+      <div className={`grid transition-[grid-template-rows] duration-200 ease-in-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+        <div className="overflow-hidden">
+          {group.tree ? (
+            <ul className="mt-1 ml-[26px] pl-3 border-l border-white/10 space-y-1">
+              {group.items.map((it) => (
+                <li key={it.key} className="relative">
+                  <span className="absolute -left-3 top-1/2 -translate-y-1/2 w-3 h-px bg-white/10" />
+                  <NavLink item={it} collapsed={false} badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="mt-1.5 space-y-1.5">
+              {group.items.map((it) => (
+                <li key={it.key}>
+                  <NavLink item={it} collapsed={false} badgeCount={badgeFor(it)} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleCollapse }) {
-  const sections = useMemo(() => getNavigation(user), [user])
+  const groups = useMemo(() => getNavigation(user), [user])
 
   return (
     <>
@@ -149,26 +251,10 @@ function SidebarContent({ user, badges, collapsed = false, onNavigate, onToggleC
         )}
       </div>
 
-      {/* Flat nav sections — scrollable, native scrollbar hidden. */}
-      <nav className="flex-1 px-3 py-4 mt-1 overflow-y-auto no-scrollbar">
-        {sections.map((section) => (
-          <div key={section.key} className="mb-6 last:mb-0">
-            {!collapsed && (
-              <p className="px-2.5 mb-2 text-[10px] font-bold text-slate-400/60 uppercase tracking-[0.14em]">{section.label}</p>
-            )}
-            <ul className="space-y-1.5">
-              {section.items.map((item) => (
-                <li key={item.key}>
-                  <NavLink
-                    item={item}
-                    collapsed={collapsed}
-                    badgeCount={item.badge ? badges[item.badge] || 0 : 0}
-                    onNavigate={onNavigate}
-                  />
-                </li>
-              ))}
-            </ul>
-          </div>
+      {/* Collapsible nav groups — scrollable with a subtle styled scrollbar. */}
+      <nav className="flex-1 px-3 py-4 mt-1 overflow-y-auto sidebar-scroll">
+        {groups.map((group) => (
+          <NavGroup key={group.key} group={group} collapsed={collapsed} badges={badges} onNavigate={onNavigate} />
         ))}
       </nav>
     </>
@@ -221,8 +307,16 @@ const TYPE_BADGE = {
   Page:     'bg-gray-100 text-gray-500',
 }
 
+// Flatten nav to a list of navigable entries (navigable group parents + items).
+function navEntries(user) {
+  return getNavigation(user).flatMap((g) => [
+    ...(g.to ? [{ key: g.key, label: g.label, to: g.to }] : []),
+    ...g.items,
+  ])
+}
+
 function pageResults(user) {
-  return getNavigation(user).flatMap((s) => s.items).map((it) => ({
+  return navEntries(user).map((it) => ({
     type: 'Page',
     id: it.to,
     label: it.label,
@@ -399,7 +493,7 @@ function TopBar({ user, onOpenMenu, onNewRequest }) {
   const showNewRequest = isEmployee(user)
   // Breadcrumb: current page label derived from the nav config.
   const crumb =
-    getNavigation(user).flatMap((s) => s.items).find(
+    navEntries(user).find(
       (it) => pathname === it.to || pathname.startsWith(it.to + '/')
     )?.label || 'Dashboard'
 

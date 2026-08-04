@@ -1243,13 +1243,13 @@ function EmployeeDashboard({ user }) {
       <div className="space-y-5">
         <KpiRow values={kpiValues} />
 
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
+        </div>
+
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <RequestSummaryCard requests={requests} />
           <NeedsAttentionCard rejected={rejected} approvals={myApprovals} />
-        </div>
-
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {miniStats.map((s) => <MiniStat key={s.label} {...s} />)}
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
