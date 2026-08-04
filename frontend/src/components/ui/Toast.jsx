@@ -1,17 +1,19 @@
 import React, { useSyncExternalStore } from 'react'
-import { IconCheck, IconAlert, IconClose } from '../icons'
+import { IconCheck, IconAlert, IconClose, IconBell } from '../icons'
 
 // Tiny imperative toast store — call toast.success('Saved') from anywhere.
-// <Toaster /> (mounted once in AppShell) renders the stack.
+// <Toaster /> (mounted once in AppShell) renders the stack. Toasts stack
+// vertically (newest at the bottom), so multiple arrivals never overlap.
 
 let items = []
 const listeners = new Set()
 const emit = () => { for (const l of listeners) l() }
 let seq = 0
 
-const push = (type, message, ttl = 3200) => {
+// `opts` may carry { title, onClick } for richer (e.g. notification) toasts.
+const push = (type, message, ttl = 3200, opts = {}) => {
   const id = ++seq
-  items = [...items, { id, type, message }]
+  items = [...items, { id, type, message, ...opts }]
   emit()
   if (ttl) setTimeout(() => dismiss(id), ttl)
   return id
@@ -26,6 +28,8 @@ export const toast = {
   success: (m, ttl) => push('success', m, ttl),
   error: (m, ttl) => push('error', m, ttl ?? 4500),
   info: (m, ttl) => push('info', m, ttl),
+  // Rich notification toast: optional bold title + clickable body (navigates).
+  notify: ({ title, message, onClick, ttl = 6000 }) => push('bell', message, ttl, { title, onClick }),
   dismiss,
 }
 
@@ -33,6 +37,7 @@ const TONES = {
   success: { ring: 'ring-emerald-600/10', chip: 'bg-emerald-50 text-emerald-600', icon: IconCheck },
   error: { ring: 'ring-red-600/10', chip: 'bg-red-50 text-red-600', icon: IconAlert },
   info: { ring: 'ring-indigo-600/10', chip: 'bg-indigo-50 text-indigo-600', icon: IconAlert },
+  bell: { ring: 'ring-brand-600/10', chip: 'bg-brand-50 text-brand-600', icon: IconBell },
 }
 
 export function Toaster() {
@@ -55,7 +60,22 @@ export function Toaster() {
             <span className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${tone.chip}`}>
               <Icon className="w-3.5 h-3.5" strokeWidth={2.5} />
             </span>
-            <p className="flex-1 text-sm text-gray-700 leading-snug">{t.message}</p>
+            {t.onClick ? (
+              // Clickable notification toast — runs the handler, then dismisses.
+              <button
+                type="button"
+                onClick={() => { t.onClick(); dismiss(t.id) }}
+                className="flex-1 min-w-0 text-left"
+              >
+                {t.title && <p className="text-[13px] font-semibold text-gray-800 truncate">{t.title}</p>}
+                <p className="text-sm text-gray-600 leading-snug">{t.message}</p>
+              </button>
+            ) : (
+              <div className="flex-1 min-w-0">
+                {t.title && <p className="text-[13px] font-semibold text-gray-800 truncate">{t.title}</p>}
+                <p className="text-sm text-gray-700 leading-snug">{t.message}</p>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => dismiss(t.id)}

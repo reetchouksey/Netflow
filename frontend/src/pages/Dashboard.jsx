@@ -978,7 +978,7 @@ function BuilderDashboard() {
   const [activityRaw, setActivityRaw] = useState([])
   const [activityLoading, setActivityLoading] = useState(true)
   const [spark, setSpark] = useState([])
-  const [usersActive, setUsersActive] = useState(null)
+  const [usersTotal, setUsersTotal] = useState(null)
 
   useEffect(() => {
     api.get('/api/analytics/summary').then((d) => setSummary(d.summary || d)).catch(() => {})
@@ -987,7 +987,7 @@ function BuilderDashboard() {
     // 14-day activity powers the KPI sparklines + deltas.
     api.get('/api/analytics/activity?days=14').then((d) => setSpark(d.series || [])).catch(() => {})
     // Active-user count for the secondary stat row (best-effort).
-    api.get('/api/users?isActive=true&limit=1').then((d) => setUsersActive(d.total ?? null)).catch(() => {})
+    api.get('/api/users?limit=1').then((d) => setUsersTotal(d.total ?? null)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -1087,7 +1087,13 @@ function BuilderDashboard() {
     return summary?.approvalRate ?? 0
   }, [approvalDist, summary])
   const activeWorkflows = workflows.filter((w) => w.status === 'Active').length
-
+  // Distinct departments across workflows — a stand-in for "teams" until a real
+  // Teams model exists.
+  const totalTeams = useMemo(
+    () => new Set(workflows.map((w) => w.category).filter(Boolean)).size,
+    [workflows]
+  )
+  
   const fmtDuration = (days) => {
     if (days == null) return '—'
     if (days >= 1) return `${days.toFixed(1)}d`
@@ -1102,14 +1108,14 @@ function BuilderDashboard() {
     avgtime: { value: fmtDuration(avgDays), delta: null, spark: perfSeries.map((r) => r.avgCompletionHours || 0) },
   }), [kpiValues, avgDays, perfSeries])
 
-  // Secondary stat row (6 compact tiles).
+  // Secondary stat row (6 compact tiles) — mirrors the reference dashboard.
   const statRow = [
-    { icon: IconTarget,  label: 'Success Rate',       value: `${approvalRate}%`,                              iconFrom: '#34d399', iconTo: '#10b981', accent: '#10b981' },
-    { icon: IconClock,   label: 'On-Time Completion', value: `${summary?.slaCompliance ?? 0}%`,               iconFrom: '#38bdf8', iconTo: '#0ea5e9', accent: '#0ea5e9' },
-    { icon: IconLayers,  label: 'Active Workflows',   value: fmt(activeWorkflows),                            iconFrom: '#a78bfa', iconTo: '#8b5cf6', accent: '#8b5cf6' },
-    { icon: IconRefresh, label: 'Automations Run',    value: fmt(summary?.totalExecutions ?? 0),              iconFrom: '#fb923c', iconTo: '#f59e0b', accent: '#f59e0b' },
-    { icon: IconSend,    label: 'Users Active',       value: usersActive == null ? '—' : fmt(usersActive),    iconFrom: '#f472b6', iconTo: '#ec4899', accent: '#ec4899' },
-    { icon: IconAlert,   label: 'SLA Breaches',       value: fmt(summary?.slaBreaches ?? tasks.filter((t) => t.slaBreached).length), iconFrom: '#fb7185', iconTo: '#ef4444', accent: '#ef4444' },
+    { icon: IconTarget, label: 'Success Rate',       value: `${approvalRate}%`,                         accent: '#10b981' },
+    { icon: IconClock,  label: 'On-Time Completion', value: `${summary?.slaCompliance ?? 0}%`,          accent: '#0ea5e9' },
+    { icon: IconUsers,  label: 'Total Users',        value: usersTotal == null ? '—' : fmt(usersTotal), accent: '#8b5cf6' },
+    { icon: IconLayers, label: 'Total Workflows',    value: fmt(workflows.length),                      accent: '#6366f1' },
+    { icon: IconUsers,  label: 'Total Teams',        value: fmt(totalTeams),                            accent: '#ec4899' },
+    { icon: IconRefresh, label: 'Active Workflows',  value: fmt(activeWorkflows),                       accent: '#f59e0b' },
   ]
 
   // Requests-by-status donut segments (from the same counts as the KPI row).
@@ -1274,6 +1280,7 @@ function IconAlert(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fi
 function IconLayers(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg> }
 function IconTarget(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.5" /></svg> }
 function IconSend(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg> }
+function IconUsers(p) { return <svg {...p} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-1a4 4 0 00-3-3.87M9 20H2v-1a4 4 0 013-3.87m11-4a4 4 0 10-8 0 4 4 0 008 0zm5-3a3 3 0 00-3-3m-13 3a3 3 0 013-3" /></svg> }
 // ---------- role-routed page ----------------------------------------------
 
 function Dashboard() {
