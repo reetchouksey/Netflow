@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetFlow — Workflow Automation Platform</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f3f1ff',
+              100: '#e7e3ff',
+              200: '#cfc7ff',
+              300: '#b3a6ff',
+              400: '#8b7bff',
+              500: '#6d5df6',
+              600: '#5b4bff',
+              700: '#4b3ddb',
+              800: '#3d33b0',
+              900: '#322b8c',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Custom Design System Styles -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-50 dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 flex min-h-screen antialiased transition-colors duration-200">
+
+  <!-- ========================================================================= -->
+  <!-- LEFT SIDEBAR NAVIGATION                                                    -->
+  <!-- ========================================================================= -->
+  <aside id="app-sidebar" class="w-[260px] bg-white dark:bg-[#0f172a] text-slate-700 dark:text-slate-300 flex flex-col shrink-0 h-screen sticky top-0 border-r border-slate-200 dark:border-slate-800/80 z-30 transition-all duration-300">
+    <!-- Brand Logo Header -->
+    <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 bg-gradient-to-br from-indigo-500 via-violet-500 to-blue-600 shadow-[0_10px_24px_-6px_rgba(99,102,241,0.75)] text-white font-black text-sm">
+          N
+        </span>
+        <div class="sidebar-brand-text min-w-0">
+          <h1 class="font-extrabold text-base text-slate-900 dark:text-white tracking-tight leading-none">NetFlow</h1>
+          <p class="text-[10px] text-slate-400 font-medium truncate mt-0.5">Workflow Automation</p>
+        </div>
+      </div>
+      <button id="sidebar-toggle" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors" title="Collapse sidebar">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Sidebar Navigation Scroll Area -->
+    <nav class="flex-1 px-3 py-4 space-y-5 overflow-y-auto sidebar-scroll">
+      <!-- Group: Main -->
+      <div>
+        <a href="#" data-target="dashboard" class="nav-link active group flex items-center gap-3 px-3.5 py-3 rounded-xl text-xs font-bold transition-all bg-indigo-600 text-white shadow-md shadow-indigo-200 dark:shadow-none">
+          <svg class="w-5 h-5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="nav-text truncate uppercase tracking-wide">DASHBOARD</span>
+        </a>
+      </div>
+
+      <!-- Group: Tasks & Approvals -->
+      <div class="space-y-1 pl-2">
+        <a href="#" data-target="tasks" class="nav-link group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+          <div class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span class="nav-text truncate">Tasks & Approvals</span>
+          </div>
+        </a>
+        <a href="#" data-target="forms" class="nav-link group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+          <div class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span class="nav-text truncate">Forms</span>
+          </div>
+        </a>
+        <a href="#" data-target="dashboard" class="nav-link group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+          <div class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="nav-text truncate">Notifications</span>
+          </div>
+          <span class="nav-text text-[10px] font-bold bg-rose-500 text-white px-2 py-0.5 rounded-full">18</span>
+        </a>
+      </div>
+
+      <!-- Group: WORKFLOW MANAGEMENT -->
+      <div class="pt-2">
+        <div class="nav-group-header px-3 flex items-center justify-between text-[11px] font-extrabold text-slate-700 dark:text-slate-400 uppercase tracking-wider mb-2 cursor-pointer hover:text-slate-900">
+          <span>WORKFLOW MANAGEMENT</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 9l-7 7-7-7"/></svg>
+        </div>
+        <div class="space-y-1">
+          <a href="#" data-target="workflows" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9"/><path d="M12 13v2"/></svg>
+            <span class="nav-text truncate">Workflows</span>
+          </a>
+          <a href="#" data-target="workflow-builder" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="nav-text truncate">Visual Canvas</span>
+          </a>
+          <a href="#" data-target="analytics" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span class="nav-text truncate">Analytics</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Group: ADMINISTRATION -->
+      <div class="pt-2">
+        <div class="nav-group-header px-3 flex items-center justify-between text-[11px] font-extrabold text-slate-700 dark:text-slate-400 uppercase tracking-wider mb-2 cursor-pointer hover:text-slate-900">
+          <span>ADMINISTRATION</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 9l-7 7-7-7"/></svg>
+        </div>
+        <div class="space-y-1">
+          <a href="#" data-target="admin" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span class="nav-text truncate">Admin Panel</span>
+          </a>
+          <a href="#" data-target="roles" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span class="nav-text truncate">Roles & Permissions</span>
+          </a>
+          <a href="#" data-target="audit" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="nav-text truncate">Audit Log</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Group: ACCOUNT -->
+      <div class="pt-2">
+        <div class="nav-group-header px-3 flex items-center justify-between text-[11px] font-extrabold text-slate-700 dark:text-slate-400 uppercase tracking-wider mb-2 cursor-pointer hover:text-slate-900">
+          <span>ACCOUNT</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M19 9l-7 7-7-7"/></svg>
+        </div>
+        <div class="space-y-1">
+          <a href="#" data-target="profile" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="nav-text truncate">Settings & Profile</span>
+          </a>
+          <a href="#" data-target="help" class="nav-link group flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-all">
+            <svg class="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="nav-text truncate">Help & Support</span>
+          </a>
+        </div>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ========================================================================= -->
+  <!-- MAIN LAYOUT AREA                                                         -->
+  <!-- ========================================================================= -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Top Header Bar -->
+    <header class="h-16 px-8 bg-white/80 dark:bg-[#111a2e]/80 backdrop-blur-md border-b border-slate-200/60 dark:border-white/10 sticky top-0 z-20 flex items-center justify-between">
+      <div class="flex items-center gap-4 flex-1 max-w-xl">
+        <h2 id="page-title" class="text-sm font-bold text-slate-800 dark:text-slate-100 shrink-0">Dashboard</h2>
+        
+        <!-- Global Search Input Trigger -->
+        <button id="global-search-trigger" class="flex-1 flex items-center justify-between bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/60 text-slate-400 px-4 py-2 rounded-xl text-xs font-medium border border-transparent hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Search or ask AI...</span>
+          </div>
+          <kbd class="bg-white dark:bg-slate-700 px-1.5 py-0.5 text-[10px] rounded font-mono shadow-sm border border-slate-200 dark:border-slate-600">Ctrl K</kbd>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <!-- Raise Ticket Button -->
+        <button id="raise-ticket-btn" class="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 transition-all">
+          <svg class="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Raise Ticket</span>
+        </button>
+
+        <!-- Dark/Light Mode Switcher -->
+        <button id="theme-toggle" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors" title="Toggle theme">
+          <svg class="w-4 h-4 dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="w-4 h-4 hidden dark:block text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+
+        <!-- Notifications Bell -->
+        <div class="relative">
+          <button id="notif-bell-btn" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 relative transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center ring-2 ring-white dark:ring-[#111a2e]">18</span>
+          </button>
+          
+          <!-- Notifications Popup Container -->
+          <div id="notif-popup" class="hidden absolute right-0 mt-2 w-80 bg-white dark:bg-[#111a2e] rounded-2xl shadow-pop border border-slate-200 dark:border-white/10 z-50 overflow-hidden animate-scale-in">
+            <div class="p-3.5 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Notifications (18)</h4>
+              <button class="text-[10px] text-brand-500 font-semibold hover:underline">Mark all as read</button>
+            </div>
+            <div id="notif-items-list" class="max-h-80 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- User Profile Menu -->
+        <div class="relative">
+          <button id="user-menu-btn" class="flex items-center gap-3.5 pl-2 pr-3 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <div class="w-8 h-8 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center shadow-sm">
+              SB
+            </div>
+            <div class="text-left hidden sm:block">
+              <p class="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">Seed Bot</p>
+              <p class="text-[10px] text-slate-400 font-medium">Workflow Admin</p>
+            </div>
+            <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M19 9l-7 7-7-7"/></svg>
+          </button>
+
+          <!-- User Profile Dropdown Popup -->
+          <div id="user-menu-popup" class="hidden absolute right-0 mt-2 w-56 bg-white dark:bg-[#111a2e] rounded-2xl shadow-pop border border-slate-200 dark:border-white/10 z-50 overflow-hidden p-1.5 animate-scale-in">
+            <a href="#" data-target="profile" class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
+              👤 View Profile & Settings
+            </a>
+            <a href="#" data-target="admin" class="flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
+              ⚡ Admin Panel
+            </a>
+            <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+            <button onclick="alert('Signed out of session.')" class="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors">
+              🚪 Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Page Body Container -->
+    <main class="flex-1 p-8 space-y-8">
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: DASHBOARD (EXACT MATCH TO REFERENCE SCREENSHOT)                 -->
+      <!-- ===================================================================== -->
+      <section id="view-dashboard" class="page-view space-y-8 active">
+
+        <!-- Welcome Banner Header -->
+        <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[24px] p-6 shadow-soft flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-3">
+              <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Welcome back, Seed</h1>
+              <span class="px-3 py-1 text-xs font-bold bg-brand-50 text-brand-500 dark:bg-brand-950/60 dark:text-brand-300 rounded-full border border-brand-200/50">Workflow Admin</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
+              Good afternoon · Monday, 3 August — <span class="font-medium text-slate-700 dark:text-slate-300">Organization overview</span> — here's what's happening across all departments.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button data-target="workflow-builder" class="flex items-center gap-2 bg-brand-500 hover:bg-brand-600 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-glow transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>+ Create Workflow</span>
+            </button>
+            <button id="export-btn" class="flex items-center gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition-all">
+              <svg class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Top KPI Cards Grid (6 Cards Matching Screenshot) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+
+          <!-- 1. Total Requests -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
+              </div>
+              <div id="spark-total"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">Total Requests</p>
+            <p id="kpi-total" class="text-3xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">451</p>
+            <p class="text-[11px] text-rose-500 font-bold mt-2 flex items-center gap-1">
+              <span>↓ 5.3%</span> <span class="text-slate-400 font-normal">vs last 7 days</span>
+            </p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-blue-600 rounded-full" style="width: 75%;"></div>
+            </div>
+          </div>
+
+          <!-- 2. Completed -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+              </div>
+              <div id="spark-completed"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">Completed</p>
+            <p id="kpi-completed" class="text-3xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">351</p>
+            <p class="text-[11px] text-rose-500 font-bold mt-2 flex items-center gap-1">
+              <span>↓ 27.3%</span> <span class="text-slate-400 font-normal">vs last 7 days</span>
+            </p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full" style="width: 82%;"></div>
+            </div>
+          </div>
+
+          <!-- 3. In Progress -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </div>
+              <div id="spark-progress"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">In Progress</p>
+            <p id="kpi-progress" class="text-3xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">19</p>
+            <p class="text-[11px] text-emerald-600 font-bold mt-2 flex items-center gap-1">
+              <span>↑ 71.4%</span> <span class="text-slate-400 font-normal">vs last 7 days</span>
+            </p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-purple-600 rounded-full" style="width: 55%;"></div>
+            </div>
+          </div>
+
+          <!-- 4. Pending Approval -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>
+              </div>
+              <div id="spark-pending"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">Pending Approval</p>
+            <p id="kpi-pending" class="text-3xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">19</p>
+            <p class="text-[11px] text-slate-400 font-normal mt-2">vs last 7 days</p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-amber-500 rounded-full" style="width: 60%;"></div>
+            </div>
+          </div>
+
+          <!-- 5. Overdue -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              </div>
+              <div id="spark-overdue"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">Overdue</p>
+            <p id="kpi-overdue" class="text-3xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">1</p>
+            <p class="text-[11px] text-rose-500 font-bold mt-2 flex items-center gap-1">
+              <span>↓ 100%</span> <span class="text-slate-400 font-normal">vs last 7 days</span>
+            </p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-rose-500 rounded-full" style="width: 15%;"></div>
+            </div>
+          </div>
+
+          <!-- 6. Avg Completion Time -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[20px] p-5 shadow-soft hover:-translate-y-1 transition-all">
+            <div class="flex items-start justify-between">
+              <div class="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div id="spark-avgtime"></div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-3">Avg Completion Time</p>
+            <p id="kpi-avgtime" class="text-2xl font-extrabold text-slate-900 dark:text-white leading-none mt-1">10h 5m</p>
+            <p class="text-[11px] text-slate-400 font-normal mt-2">vs last 7 days</p>
+            <div class="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-cyan-500 rounded-full" style="width: 70%;"></div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Secondary KPI Row (6 Metric Cards) -->
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm font-bold">📂</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">Active Workflows</p>
+              <p id="kpi-active-wf" class="text-lg font-bold text-slate-800 dark:text-white">196</p>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm font-bold">⚡</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">Automations Run</p>
+              <p id="kpi-auto-runs" class="text-lg font-bold text-slate-800 dark:text-white">451</p>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-sm font-bold">👥</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">Users Active</p>
+              <p id="kpi-users-act" class="text-lg font-bold text-slate-800 dark:text-white">31</p>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-sm font-bold">⚠️</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">SLA Breaches</p>
+              <p id="kpi-sla-breach" class="text-lg font-bold text-slate-800 dark:text-white">1</p>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-sm font-bold">🎯</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">Success Rate</p>
+              <p id="kpi-success-rate" class="text-lg font-bold text-slate-800 dark:text-white">76%</p>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-sm font-bold">⏱️</div>
+            <div>
+              <p class="text-[11px] text-slate-400 font-medium">On-Time Completion</p>
+              <p id="kpi-ontime" class="text-lg font-bold text-slate-800 dark:text-white">98%</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Workflow Performance Section (Chart + Active Process Route) -->
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+
+          <!-- Combo Chart Container (Left ~ 70% width) -->
+          <div class="xl:col-span-2 bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-6 shadow-soft flex flex-col justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-slate-800 dark:text-white">Workflow Performance</h3>
+                <svg class="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              </div>
+
+              <!-- Top Right Controls: Period & Frequency Dropdowns -->
+              <div class="flex items-center gap-2">
+                <select class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl outline-none">
+                  <option>Last 30 days</option>
+                  <option>Last 7 days</option>
+                  <option>Last 90 days</option>
+                </select>
+                <select class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3 py-1.5 rounded-xl outline-none">
+                  <option>Daily</option>
+                  <option>Weekly</option>
+                  <option>Monthly</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Legend Row -->
+            <div class="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300 mb-3">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#4c1d95]"></span> Completed <strong class="text-slate-900 dark:text-white">114</strong></span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#8b5cf6]"></span> Started <strong class="text-slate-900 dark:text-white">158</strong></span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span> Failed <strong class="text-slate-900 dark:text-white">24</strong></span>
+              <span class="inline-flex items-center gap-1.5 text-cyan-600 font-semibold"><span class="w-4 h-0.5 bg-cyan-500 rounded"></span> Avg. Completion Time <strong class="text-slate-900 dark:text-white">63h 46m</strong></span>
+            </div>
+
+            <!-- Dynamic SVG Combo Chart -->
+            <div id="perf-chart-container" class="w-full"></div>
+          </div>
+
+          <!-- Active Process Route Stepper Card (Right ~ 30% width) -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-6 shadow-soft flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <h3 class="text-base font-bold text-slate-800 dark:text-white">Active Process Route</h3>
+                <a href="#" data-target="tasks" class="text-xs text-brand-500 font-semibold hover:underline">View all</a>
+              </div>
+
+              <!-- Stepper Timeline -->
+              <div class="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
+                
+                <!-- Step 1: Request Submitted -->
+                <div class="relative flex items-start gap-3">
+                  <span class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center ring-4 ring-white dark:ring-[#111a2e] text-[10px] font-bold">
+                    ✓
+                  </span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100">Request Submitted</h4>
+                    <p class="text-[11px] text-slate-400 font-medium">9d ago</p>
+                  </div>
+                </div>
+
+                <!-- Step 2: Completed (Pending) -->
+                <div class="relative flex items-start gap-3">
+                  <span class="absolute -left-6 top-0.5 w-5 h-5 rounded-full bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-600 ring-4 ring-white dark:ring-[#111a2e]"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-700 dark:text-slate-300">Completed</h4>
+                    <p class="text-[11px] text-slate-400 font-medium">Pending</p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- View details Full Width Button -->
+            <button data-target="tasks" class="w-full mt-6 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              View details
+            </button>
+          </div>
+
+        </div>
+
+        <!-- 4 Overview Cards Row (Matching Screenshot 2 Exactly) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+
+          <!-- Card 1: Top Workflows -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-5 shadow-soft flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xs font-bold text-slate-800 dark:text-white">Top Workflows</h3>
+              <a href="#" data-target="workflows" class="text-xs text-brand-500 font-semibold hover:underline">View all</a>
+            </div>
+            <div class="flex items-center justify-between py-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">HR</span>
+              </div>
+              <div class="flex items-center gap-3 flex-1 max-w-[100px] mx-3">
+                <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div class="h-full bg-brand-500 rounded-full" style="width: 80%;"></div>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-slate-800 dark:text-white">1</span>
+            </div>
+          </div>
+
+          <!-- Card 2: Requests by Status -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-5 shadow-soft flex flex-col justify-between">
+            <h3 class="text-xs font-bold text-slate-800 dark:text-white mb-3">Requests by Status</h3>
+            <div class="flex items-center justify-between gap-3">
+              <!-- SVG Donut Chart Container -->
+              <div id="status-donut-container"></div>
+              <!-- Donut Legend -->
+              <div class="space-y-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span class="truncate w-12">C...</span>
+                  <span class="font-extrabold text-slate-800 dark:text-white ml-auto">351</span>
+                  <span class="text-slate-400 text-[10px]">90%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                  <span class="truncate w-12">I...</span>
+                  <span class="font-extrabold text-slate-800 dark:text-white ml-auto">19</span>
+                  <span class="text-slate-400 text-[10px]">5%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span class="truncate w-12">P...</span>
+                  <span class="font-extrabold text-slate-800 dark:text-white ml-auto">19</span>
+                  <span class="text-slate-400 text-[10px]">5%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                  <span class="truncate w-12">Ov...</span>
+                  <span class="font-extrabold text-slate-800 dark:text-white ml-auto">1</span>
+                  <span class="text-slate-400 text-[10px]">0%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Recent Activity -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-5 shadow-soft flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xs font-bold text-slate-800 dark:text-white">Recent Activity</h3>
+              <a href="#" data-target="audit" class="text-xs text-brand-500 font-semibold hover:underline">View all</a>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">
+                SB
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">Seed Bot · Leave Approval Wo...</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Pending · 9d ago</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Upcoming Deadlines -->
+          <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-5 shadow-soft flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-xs font-bold text-slate-800 dark:text-white">Upcoming Deadlines</h3>
+              <a href="#" data-target="tasks" class="text-xs text-brand-500 font-semibold hover:underline">View all</a>
+            </div>
+            <div class="flex-1 flex items-center justify-center text-center py-4">
+              <p class="text-xs text-slate-400 font-medium">No upcoming deadlines.</p>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Recent Requests & Approvals Table -->
+        <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-[22px] p-6 shadow-soft">
+          <div class="flex items-center justify-between mb-6">
+            <div>
+              <h3 class="text-base font-bold text-slate-800 dark:text-white">Recent Requests & Approvals</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Live activity across organization workflows</p>
+            </div>
+            <button data-target="tasks" class="text-xs text-brand-500 font-semibold hover:underline">View All Requests →</button>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-700/80 text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
+                  <th class="px-4 py-3">ID</th>
+                  <th class="px-4 py-3">Request</th>
+                  <th class="px-4 py-3">Workflow</th>
+                  <th class="px-4 py-3">Applicant</th>
+                  <th class="px-4 py-3">Date</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="requests-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: TASKS & APPROVALS INBOX                                          -->
+      <!-- ===================================================================== -->
+      <section id="view-tasks" class="page-view space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Tasks & Approvals Inbox</h1>
+            <p class="text-xs text-slate-500 mt-1">Review pending items requiring your sign-off and approval</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-3 py-1 bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 text-xs font-bold rounded-full border border-amber-200/50">19 Pending Approvals</span>
+            <span class="px-3 py-1 bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold rounded-full border border-rose-200/50">1 Overdue</span>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="bg-white dark:bg-[#111a2e] p-4 rounded-2xl border border-slate-100 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <select class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold px-3 py-2 rounded-xl outline-none text-slate-700 dark:text-slate-200">
+              <option>All Statuses</option>
+              <option selected>Pending Approval</option>
+              <option>Approved</option>
+              <option>Rejected</option>
+            </select>
+            <select class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold px-3 py-2 rounded-xl outline-none text-slate-700 dark:text-slate-200">
+              <option>All Priorities</option>
+              <option>Urgent</option>
+              <option>High</option>
+              <option>Medium</option>
+            </select>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <input type="text" placeholder="Filter tasks by name or applicant..." class="w-full bg-slate-50 dark:bg-slate-800 text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 outline-none">
+          </div>
+        </div>
+
+        <div id="tasks-items-list" class="space-y-3"></div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: FORMS REPOSITORY                                                -->
+      <!-- ===================================================================== -->
+      <section id="view-forms" class="page-view space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Forms Repository</h1>
+            <p class="text-xs text-slate-500 mt-1">Publish and manage organizational intake forms</p>
+          </div>
+          <button data-target="form-builder" class="bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-glow transition-all">+ New Intake Form</button>
+        </div>
+
+        <div id="forms-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: DRAG AND DROP FORM BUILDER                                      -->
+      <!-- ===================================================================== -->
+      <section id="view-form-builder" class="page-view space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Form Builder</h1>
+            <p class="text-xs text-slate-500 mt-1">Design intake forms with custom fields & validation rules</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button data-target="forms" class="px-4 py-2 text-xs font-semibold text-slate-500 hover:text-slate-700">Cancel</button>
+            <button onclick="alert('Form published successfully!')" class="bg-brand-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-glow">Publish Form</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          <div class="bg-white dark:bg-[#111a2e] p-5 rounded-2xl border border-slate-100 dark:border-white/10 space-y-3">
+            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Field Palette</h4>
+            <div class="p-3 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl text-xs font-semibold cursor-grab border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-colors">
+              <span>📝</span> <span>Short Text Input</span>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl text-xs font-semibold cursor-grab border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-colors">
+              <span>📄</span> <span>Long Text Paragraph</span>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl text-xs font-semibold cursor-grab border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-colors">
+              <span>🔽</span> <span>Dropdown Selection</span>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl text-xs font-semibold cursor-grab border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-colors">
+              <span>📎</span> <span>File Attachment Upload</span>
+            </div>
+            <div class="p-3 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl text-xs font-semibold cursor-grab border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-colors">
+              <span>📅</span> <span>Date Picker Field</span>
+            </div>
+          </div>
+
+          <div class="lg:col-span-3 bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 space-y-6">
+            <div>
+              <input type="text" value="IT Equipment Provisioning Request Form" class="w-full text-lg font-extrabold bg-transparent border-b border-slate-200 dark:border-slate-700 pb-2 outline-none text-slate-800 dark:text-white">
+              <p class="text-xs text-slate-400 mt-1">Form Description: Internal form for requesting laptops, monitors, and peripherals.</p>
+            </div>
+
+            <!-- Canvas Placeholder Fields -->
+            <div class="space-y-4">
+              <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                <label class="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">Employee Full Name <span class="text-rose-500">*</span></label>
+                <input type="text" disabled value="John Doe" class="w-full bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
+              </div>
+              <div class="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                <label class="text-xs font-bold text-slate-700 dark:text-slate-200 block mb-1">Equipment Category <span class="text-rose-500">*</span></label>
+                <select disabled class="w-full bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
+                  <option>MacBook Pro 16" (M3 Max)</option>
+                  <option>Dell XPS 15</option>
+                  <option>4K Dual Monitor Setup</option>
+                </select>
+              </div>
+              <div class="p-6 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-center text-slate-400 text-xs">
+                + Drag fields from the palette on the left to add more fields
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: WORKFLOWS REPOSITORY                                            -->
+      <!-- ===================================================================== -->
+      <section id="view-workflows" class="page-view space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Workflows Repository</h1>
+            <p class="text-xs text-slate-500 mt-1">Configured automated business logic and multi-step processes</p>
+          </div>
+          <button data-target="workflow-builder" class="bg-brand-500 hover:bg-brand-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-glow transition-all">+ New Workflow</button>
+        </div>
+
+        <div id="workflows-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: VISUAL WORKFLOW CANVAS BUILDER                                 -->
+      <!-- ===================================================================== -->
+      <section id="view-workflow-builder" class="page-view space-y-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Visual Workflow Canvas</h1>
+            <p class="text-xs text-slate-500 mt-1">Configure triggers, signoff approvals & automated integration actions</p>
+          </div>
+          <button onclick="alert('Workflow published successfully!')" class="bg-brand-500 text-white text-xs font-bold px-5 py-2.5 rounded-xl shadow-glow">Save & Deploy</button>
+        </div>
+
+        <div class="bg-white dark:bg-[#111a2e] border border-slate-100 dark:border-white/10 rounded-2xl p-8 min-h-[480px] flex flex-col items-center justify-center space-y-6 relative overflow-hidden">
+          
+          <!-- Canvas Grid Lines Background -->
+          <div class="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:16px_16px]"></div>
+
+          <!-- Step 1: Trigger -->
+          <div class="w-72 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 p-4 rounded-2xl shadow-sm text-center z-10 node-card">
+            <span class="text-[10px] font-extrabold text-indigo-600 uppercase tracking-wider">1. TRIGGER NODE</span>
+            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-1">Form Submission Received</h4>
+            <p class="text-[10px] text-slate-400 mt-0.5">Fires on IT Provisioning form submit</p>
+          </div>
+
+          <div class="w-0.5 h-8 bg-brand-500 z-10"></div>
+
+          <!-- Step 2: Approval -->
+          <div class="w-72 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 p-4 rounded-2xl shadow-sm text-center z-10 node-card">
+            <span class="text-[10px] font-extrabold text-amber-600 uppercase tracking-wider">2. APPROVAL STEP</span>
+            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-1">Department Manager Signoff</h4>
+            <p class="text-[10px] text-slate-400 mt-0.5">Assigned to Department Manager · SLA: 24h</p>
+          </div>
+
+          <div class="w-0.5 h-8 bg-brand-500 z-10"></div>
+
+          <!-- Step 3: Action -->
+          <div class="w-72 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 p-4 rounded-2xl shadow-sm text-center z-10 node-card">
+            <span class="text-[10px] font-extrabold text-emerald-600 uppercase tracking-wider">3. AUTOMATED ACTION</span>
+            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100 mt-1">Provision Account & Send Email</h4>
+            <p class="text-[10px] text-slate-400 mt-0.5">Webhook to Okta & Slack notification</p>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: ANALYTICS & REPORTS                                             -->
+      <!-- ===================================================================== -->
+      <section id="view-analytics" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Analytics & SLA Compliance Reports</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 shadow-soft">
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Monthly Throughput</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">1,240</p>
+            <p class="text-xs text-emerald-600 font-bold mt-1">↑ 14.2% vs last month</p>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 shadow-soft">
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Avg Approval Speed</p>
+            <p class="text-3xl font-extrabold text-slate-900 dark:text-white mt-2">4.2 Hours</p>
+            <p class="text-xs text-emerald-600 font-bold mt-1">↓ 1.5h faster than target</p>
+          </div>
+          <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 shadow-soft">
+            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">SLA Compliance Rate</p>
+            <p class="text-3xl font-extrabold text-emerald-500 mt-2">99.1%</p>
+            <p class="text-xs text-slate-400 font-medium mt-1">1 breach recorded this week</p>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 shadow-soft space-y-4">
+          <h3 class="text-base font-bold text-slate-800 dark:text-white">Department SLA Breakdown</h3>
+          <div class="space-y-3">
+            <div>
+              <div class="flex items-center justify-between text-xs font-semibold mb-1">
+                <span>Engineering & IT</span>
+                <span class="text-emerald-600 font-bold">99.5%</span>
+              </div>
+              <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 rounded-full" style="width: 99.5%;"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between text-xs font-semibold mb-1">
+                <span>Finance & Accounting</span>
+                <span class="text-emerald-600 font-bold">98.8%</span>
+              </div>
+              <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 rounded-full" style="width: 98.8%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: ADMIN PANEL                                                    -->
+      <!-- ===================================================================== -->
+      <section id="view-admin" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Admin Panel & User Directory</h1>
+        <div class="bg-white dark:bg-[#111a2e] p-5 rounded-2xl border border-slate-100 dark:border-white/10">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-xs font-bold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                <th class="py-2">User</th>
+                <th class="py-2">Role</th>
+                <th class="py-2">Department</th>
+                <th class="py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody class="text-xs">
+              <tr class="border-b border-slate-100 dark:border-slate-800/60">
+                <td class="py-3 font-semibold">Seed Bot</td>
+                <td>Workflow Admin</td>
+                <td>Engineering</td>
+                <td><span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-bold">Active</span></td>
+              </tr>
+              <tr class="border-b border-slate-100 dark:border-slate-800/60">
+                <td class="py-3 font-semibold">Sarah Jenkins</td>
+                <td>Department Manager</td>
+                <td>Finance</td>
+                <td><span class="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-bold">Active</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: ROLES & PERMISSIONS MATRIX                                     -->
+      <!-- ===================================================================== -->
+      <section id="view-roles" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Roles & Permissions Matrix</h1>
+        <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 text-xs">
+          <p class="text-slate-500 mb-4">RBAC matrix governing access across platform components.</p>
+          <div class="space-y-3">
+            <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl">
+              <span>View Dashboard Metrics</span>
+              <span class="font-bold text-emerald-500">All Roles Allowed</span>
+            </div>
+            <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl">
+              <span>Create / Edit Workflows</span>
+              <span class="font-bold text-indigo-500">Workflow Admin Only</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: AUDIT LOG                                                       -->
+      <!-- ===================================================================== -->
+      <section id="view-audit" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">System Audit Log</h1>
+        <div class="bg-white dark:bg-[#111a2e] p-5 rounded-2xl border border-slate-100 dark:border-white/10 overflow-x-auto">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-[11px] font-bold text-slate-400 uppercase border-b border-slate-200 dark:border-slate-700">
+                <th class="px-4 py-3">Audit ID</th>
+                <th class="px-4 py-3">User</th>
+                <th class="px-4 py-3">Action</th>
+                <th class="px-4 py-3">Target</th>
+                <th class="px-4 py-3">IP Address</th>
+                <th class="px-4 py-3">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: USER PROFILE & SETTINGS                                         -->
+      <!-- ===================================================================== -->
+      <section id="view-profile" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Settings & Profile</h1>
+        <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 max-w-xl space-y-4">
+          <div>
+            <label class="text-xs font-bold text-slate-400 block mb-1">Full Name</label>
+            <input type="text" value="Seed Bot" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl text-xs font-semibold outline-none">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-400 block mb-1">Email Address</label>
+            <input type="email" value="seed.bot@netflow.io" class="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl text-xs font-semibold outline-none">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-400 block mb-1">Role Title</label>
+            <input type="text" value="Workflow Admin" disabled class="w-full bg-slate-100 dark:bg-slate-900 p-2.5 rounded-xl text-xs font-semibold text-slate-400 outline-none">
+          </div>
+          <button onclick="alert('Profile updated!')" class="bg-brand-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl">Save Changes</button>
+        </div>
+      </section>
+
+      <!-- ===================================================================== -->
+      <!-- VIEW: HELP & SUPPORT                                                  -->
+      <!-- ===================================================================== -->
+      <section id="view-help" class="page-view space-y-6">
+        <h1 class="text-2xl font-extrabold text-slate-900 dark:text-white">Help & Support</h1>
+        <div class="bg-white dark:bg-[#111a2e] p-6 rounded-2xl border border-slate-100 dark:border-white/10 space-y-4">
+          <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">Frequently Asked Questions</h3>
+          <details class="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs">
+            <summary class="font-semibold cursor-pointer">How do I configure automatic SLA escalation?</summary>
+            <p class="mt-2 text-slate-500">Navigate to the Visual Canvas builder, select an approval step, and enable SLA escalation timer options.</p>
+          </details>
+          <details class="p-3 bg-slate-50 dark:bg-slate-800 rounded-xl text-xs">
+            <summary class="font-semibold cursor-pointer">Can I export request logs?</summary>
+            <p class="mt-2 text-slate-500">Yes! Click the 'Export' button on the main Dashboard to download a complete CSV report.</p>
+          </details>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FLOATING AI ASSISTANT WIDGET ("SEED BOT")                                -->
+  <!-- ========================================================================= -->
+  <div class="fixed bottom-6 right-6 z-50">
+    <!-- Trigger Floating Button -->
+    <button id="assistant-trigger" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 via-violet-500 to-blue-600 text-white flex items-center justify-center shadow-glow hover:scale-105 transition-all">
+      <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="4" y="8" width="16" height="12" rx="2"/><line x1="9" y1="13" x2="9.01" y2="13"/><line x1="15" y1="13" x2="15.01" y2="13"/></svg>
+    </button>
+
+    <!-- Floating Chat Window -->
+    <div id="assistant-window" class="hidden absolute bottom-18 right-0 w-96 bg-white dark:bg-[#111a2e] rounded-3xl shadow-pop border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col h-[520px]">
+      <!-- Chat Header -->
+      <div class="p-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-sm font-bold">🤖</div>
+          <div>
+            <h4 class="text-xs font-bold">Seed Bot AI Assistant</h4>
+            <p class="text-[10px] text-indigo-100">Workflow Automation Copilot</p>
+          </div>
+        </div>
+        <button id="assistant-close" class="text-white/80 hover:text-white text-base">✕</button>
+      </div>
+
+      <!-- Quick Prompt Chips -->
+      <div id="assistant-chips" class="p-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap gap-1.5 bg-slate-50 dark:bg-slate-900/50"></div>
+
+      <!-- Message History Container -->
+      <div id="assistant-messages" class="flex-1 p-4 overflow-y-auto"></div>
+
+      <!-- Chat Input Footer -->
+      <div class="p-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 bg-white dark:bg-[#111a2e]">
+        <input id="assistant-input" type="text" placeholder="Ask Seed Bot something..." class="flex-1 bg-slate-100 dark:bg-slate-800 text-xs px-3.5 py-2.5 rounded-xl outline-none focus:ring-2 focus:ring-brand-500">
+        <button id="assistant-send" class="w-9 h-9 bg-brand-500 hover:bg-brand-600 text-white rounded-xl flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: GLOBAL SEARCH (CTRL + K)                                          -->
+  <!-- ========================================================================= -->
+  <div id="search-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-start justify-center pt-24 p-4">
+    <div class="w-full max-w-xl bg-white dark:bg-[#111a2e] rounded-3xl shadow-pop border border-slate-200 dark:border-white/10 overflow-hidden animate-scale-in">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+        <svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="search-modal-input" type="text" placeholder="Search workflows, forms, requests, or pages..." class="flex-1 bg-transparent text-sm text-slate-800 dark:text-white outline-none">
+        <button id="search-modal-close" class="text-xs text-slate-400 hover:text-slate-600">ESC</button>
+      </div>
+      <div class="p-4 space-y-2 max-h-80 overflow-y-auto text-xs">
+        <p class="text-[10px] font-bold text-slate-400 uppercase">Quick Jump</p>
+        <a href="#" data-target="dashboard" onclick="closeSearchModal()" class="block p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">📊 Dashboard Overview</a>
+        <a href="#" data-target="tasks" onclick="closeSearchModal()" class="block p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">✅ Tasks & Approvals Inbox</a>
+        <a href="#" data-target="workflows" onclick="closeSearchModal()" class="block p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">⚡ Workflows Repository</a>
+        <a href="#" data-target="forms" onclick="closeSearchModal()" class="block p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">📄 Intake Forms Repository</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: RAISE TICKET                                                      -->
+  <!-- ========================================================================= -->
+  <div id="ticket-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#111a2e] rounded-3xl shadow-pop border border-slate-200 dark:border-white/10 p-6 space-y-4 animate-scale-in">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800 dark:text-white">Raise Helpdesk Ticket</h3>
+        <button id="ticket-modal-close" class="text-slate-400 hover:text-slate-600">✕</button>
+      </div>
+      <form id="ticket-form" class="space-y-4 text-xs">
+        <div>
+          <label class="font-bold text-slate-500 block mb-1">Ticket Subject</label>
+          <input id="ticket-title" type="text" required placeholder="e.g. Software License Request" class="w-full bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 outline-none">
+        </div>
+        <div>
+          <label class="font-bold text-slate-500 block mb-1">Target Department</label>
+          <select id="ticket-dept" class="w-full bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 outline-none">
+            <option>Engineering</option>
+            <option>Human Resources</option>
+            <option>Finance</option>
+            <option>IT & Support</option>
+          </select>
+        </div>
+        <div>
+          <label class="font-bold text-slate-500 block mb-1">Details & Description</label>
+          <textarea id="ticket-details" rows="3" required placeholder="Describe what you need assistance with..." class="w-full bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 outline-none"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeTicketModal()" class="px-4 py-2 text-slate-500 font-semibold">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 bg-brand-500 text-white font-bold rounded-xl shadow-glow">Submit Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- App Core JavaScript Scripts -->
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/assistant.js"></script>
+  <script src="js/app.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
